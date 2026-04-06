@@ -1,0 +1,7 @@
+.env
+screenshots/
+logs/
+
+.idea/
+node_modules/
+.claude/

@@ -1,0 +1,16 @@
+{
+  "name": "daily-post",
+  "version": "1.0.0",
+  "description": "每日推文自動化 - 168論壇 + 貓貓谷",
+  "main": "daily-post.js",
+  "scripts": {
+    "start": "node daily-post.js",
+    "watch": "cross-env HEADLESS=false node daily-post.js",
+    "debug": "cross-env HEADLESS=false DRY_RUN=true node daily-post.js"
+  },
+  "dependencies": {
+    "cross-env": "^10.1.0",
+    "dotenv": "^16.4.7",
+    "playwright": "^1.59.1"
+  }
+}
