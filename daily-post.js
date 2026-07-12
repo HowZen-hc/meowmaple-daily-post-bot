@@ -16,7 +16,7 @@ const CONFIG = {
   },
   // 貓貓谷
   meow: {
-    baseUrl: 'https://meowmaple.com',
+    baseUrl: 'https://meowms.net',
     username: process.env.MEOW_USERNAME || '',
     password: process.env.MEOW_PASSWORD || '',
   },
@@ -29,7 +29,9 @@ const CONFIG = {
 };
 
 function getPromotionText() {
-  const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Taipei' }));
+  const now = new Date(
+    new Date().toLocaleString('en-US', { timeZone: 'Asia/Taipei' }),
+  );
   const mm = String(now.getMonth() + 1).padStart(2, '0');
   const dd = String(now.getDate()).padStart(2, '0');
   return `${mm}/${dd} 貓貓谷推廣領獎勵`;
@@ -42,7 +44,7 @@ function getReplyText() {
 }
 
 async function sleep(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 // ====== Step 2: 登入 168 論壇並回覆 ======
@@ -52,7 +54,10 @@ async function postTo168Forum(context) {
 
   // 1. 前往論壇首頁觸發 cookie
   console.log('[168] 前往論壇首頁...');
-  await page.goto(CONFIG.forum.baseUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.goto(CONFIG.forum.baseUrl, {
+    waitUntil: 'domcontentloaded',
+    timeout: 30000,
+  });
   console.log('[168] 首頁已載入');
   await sleep(1000);
 
@@ -67,7 +72,7 @@ async function postTo168Forum(context) {
         quickforward: 'yes',
         handlekey: 'ls',
       },
-    }
+    },
   );
   const loginText = await loginResponse.text();
   console.log(`[168] 登入結果: status=${loginResponse.status()}`);
@@ -80,12 +85,15 @@ async function postTo168Forum(context) {
 
   // 3. 前往文章頁面
   console.log('[168] 前往文章頁面...');
-  await page.goto(CONFIG.forum.threadUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.goto(CONFIG.forum.threadUrl, {
+    waitUntil: 'domcontentloaded',
+    timeout: 30000,
+  });
   console.log('[168] 文章頁面已載入');
   await sleep(2000);
 
   // 4. 抓取 formhash
-  const formhash = await page.$eval('input[name="formhash"]', el => el.value);
+  const formhash = await page.$eval('input[name="formhash"]', (el) => el.value);
   console.log(`[168] formhash: ${formhash}`);
 
   // 5. 用 HTTP POST 直接回覆（比操作 DOM 更穩定）
@@ -95,49 +103,112 @@ async function postTo168Forum(context) {
   const replyUrl = `${CONFIG.forum.baseUrl}/forum.php?mod=post&action=reply&fid=${CONFIG.forum.fid}&tid=${CONFIG.forum.tid}&extra=page%3D1&replysubmit=yes&infloat=yes&handlekey=fastpost`;
 
   const response = await page.evaluate(
-      async ({ url, formhash, message }) => {
-        const formData = new FormData();
-        formData.append('formhash', formhash);
-        formData.append('message', message);
-        formData.append('subject', '  ');
-        formData.append('usesig', '');
+    async ({ url, formhash, message }) => {
+      const formData = new FormData();
+      formData.append('formhash', formhash);
+      formData.append('message', message);
+      formData.append('subject', '  ');
+      formData.append('usesig', '');
 
-        const res = await fetch(url, {
-          method: 'POST',
-          body: formData,
-        });
-        return { status: res.status, url: res.url };
-      },
-      { url: replyUrl, formhash, message: replyText }
+      const res = await fetch(url, {
+        method: 'POST',
+        body: formData,
+      });
+      const text = await res.text();
+      return { status: res.status, url: res.url, text };
+    },
+    { url: replyUrl, formhash, message: replyText },
   );
-  console.log(`[168] 回覆結果: status=${response.status}`);
+  console.log(`[168] 回覆結果: status=${response.status}, finalUrl=${response.url}`);
 
-  // 6. 前往最後一頁，等新留言渲染完成再截圖
-  await sleep(1000);
-  const promotionLine = getPromotionText();
-
-  // 重新載入最後一頁，確保看到最新留言
-  console.log('[168] 載入最後一頁...');
-  await page.goto(
-      `${CONFIG.forum.baseUrl}/forum.php?mod=viewthread&tid=${CONFIG.forum.tid}&page=99999`,
-      { waitUntil: 'domcontentloaded', timeout: 30000 }
-  );
-
-  // 等待自己的新留言出現在頁面上
-  console.log('[168] 等待新留言渲染...');
-  await page.locator('div[id^="post_"]').filter({ hasText: promotionLine }).last()
-    .waitFor({ state: 'visible', timeout: 15000 });
-  console.log('[168] 新留言已渲染');
-
-  // 7. 截圖 - 截自己的最新留言
+  // 5b. 從回應中解析剛貼那則的 pid（大家內容相同，只能靠 pid 認出自己）
   if (!fs.existsSync(CONFIG.screenshotDir)) {
     fs.mkdirSync(CONFIG.screenshotDir, { recursive: true });
   }
+  if (process.env.DEBUG_REPLY === 'true') {
+    fs.writeFileSync(
+      path.join(CONFIG.screenshotDir, 'reply_response.html'),
+      response.text || '',
+    );
+    console.log('[168] 已存回應到 screenshots/reply_response.html');
+  }
+  const pid =
+    [
+      (response.url.match(/[?&]pid=(\d+)/) || [])[1],
+      (response.text.match(/[?&#]pid=?(\d+)/) || [])[1],
+      (response.text.match(/post_(\d+)/) || [])[1],
+    ].find(Boolean) || null;
+  console.log(`[168] 解析到 pid: ${pid || '(失敗)'}`);
+
+  // 6. 開新分頁，用 pid 精準跳到自己剛貼的那則（新分頁沒有待處理跳轉，不會撞車）
+  await sleep(1000);
+  const promotionLine = getPromotionText();
   const screenshotPath = path.join(CONFIG.screenshotDir, '168_reply.png');
-  const myPost = page.locator('div[id^="post_"]').filter({ hasText: promotionLine }).last();
+  const viewPage = await context.newPage();
+
+  let myPost;
+  if (pid) {
+    // 論壇回應的 finalUrl 已經帶了 pid + 正確頁碼，直接用它最準；
+    // 萬一沒帶，就自己組一個帶 pid 的 viewthread 網址（Discuz 會自動翻到該頁）
+    const postUrl = /[?&]pid=\d+/.test(response.url || '')
+      ? response.url
+      : `${CONFIG.forum.baseUrl}/forum.php?mod=viewthread&tid=${CONFIG.forum.tid}&pid=${pid}`;
+    console.log(`[168] 用 pid=${pid} 跳到自己的留言: ${postUrl}`);
+    await viewPage.goto(postUrl, {
+      waitUntil: 'domcontentloaded',
+      timeout: 30000,
+    });
+    myPost = viewPage.locator(`#post_${pid}`);
+    try {
+      await myPost.waitFor({ state: 'visible', timeout: 15000 });
+    } catch (e) {
+      // 診斷用：印出實際落地的網址與該頁留言 pid，方便判斷跳到哪去了
+      const landed = viewPage.url();
+      const pidsOnPage = await viewPage.evaluate(() =>
+        [...document.querySelectorAll('div[id^="post_"]')]
+          .map((d) => d.id)
+          .filter((id) => /^post_\d+$/.test(id)),
+      );
+      console.log(`[168] ⚠️ 找不到 #post_${pid}，實際落地: ${landed}`);
+      console.log(`[168] ⚠️ 本頁留言: ${pidsOnPage.join(', ') || '(無)'}`);
+      throw e;
+    }
+
+    // 驗證截到的確實是自己的留言（記錄作者 / uid / 內容）
+    const info = await myPost.evaluate((el) => {
+      const a = el.querySelector('a[href*="space-uid"]');
+      const uidM = a ? a.getAttribute('href').match(/space-uid-(\d+)/) : null;
+      const msg = el.querySelector('td[id^="postmessage_"], .t_f');
+      return {
+        author: a ? a.textContent.trim() : '(無)',
+        uid: uidM ? uidM[1] : '(無)',
+        msg: msg
+          ? msg.textContent.trim().replace(/\s+/g, ' ').slice(0, 30)
+          : '(無)',
+      };
+    });
+    console.log(
+      `[168] 截圖目標 → pid=${pid} 作者=${info.author} uid=${info.uid} 內容=${info.msg}`,
+    );
+  } else {
+    // 後備：抓不到 pid 時，退回「最後一頁 + 內容過濾 + 最後一則」（大家內容相同，可能不準）
+    console.log('[168] ⚠️ 未抓到 pid，改用後備方式（最後一頁最後一則，可能不準）');
+    await viewPage.goto(
+      `${CONFIG.forum.baseUrl}/forum.php?mod=viewthread&tid=${CONFIG.forum.tid}&page=99999`,
+      { waitUntil: 'domcontentloaded', timeout: 30000 },
+    );
+    myPost = viewPage
+      .locator('div[id^="post_"]')
+      .filter({ hasText: promotionLine })
+      .last();
+    await myPost.waitFor({ state: 'visible', timeout: 15000 });
+  }
+
+  // 7. 截圖
   await myPost.screenshot({ path: screenshotPath });
   console.log(`[168] 截圖已儲存: ${screenshotPath}`);
 
+  await viewPage.close();
   await page.close();
   return screenshotPath;
 }
@@ -148,7 +219,9 @@ async function checkMeowMaple(context) {
   const page = await context.newPage();
 
   // 1. 登入
-  await page.goto(`${CONFIG.meow.baseUrl}/login.php`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${CONFIG.meow.baseUrl}/signin.php`, {
+    waitUntil: 'domcontentloaded',
+  });
   await sleep(1000);
 
   const usernameInput = page.locator('input[type="text"]').first();
@@ -157,12 +230,17 @@ async function checkMeowMaple(context) {
   await usernameInput.fill(CONFIG.meow.username);
   await passwordInput.fill(CONFIG.meow.password);
 
-  await page.locator('button:has-text("登入"), input[type="submit"]').first().click();
+  await page
+    .locator('button:has-text("登入"), input[type="submit"]')
+    .first()
+    .click();
   await sleep(3000);
 
   // 2. 前往推文頁面
   console.log('[meow] 前往推文頁面...');
-  await page.goto(`${CONFIG.meow.baseUrl}/post_review.php`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${CONFIG.meow.baseUrl}/post_review.php`, {
+    waitUntil: 'domcontentloaded',
+  });
   await sleep(2000);
 
   // 3. 確認今日可提交
@@ -180,7 +258,9 @@ async function checkMeowMaple(context) {
 // ====== Step 3: 在貓貓谷提交推文 ======
 async function submitToMeowMaple({ page }, screenshotPath) {
   // 1. 選擇推文類型 (每日推文)
-  await page.locator('input[name="post_type"][value="daily"]').check({ force: true });
+  await page
+    .locator('input[name="post_type"][value="daily"]')
+    .check({ force: true });
 
   // 2. 填入推文內容
   const promotionText = getPromotionText();
@@ -196,7 +276,9 @@ async function submitToMeowMaple({ page }, screenshotPath) {
 
   // 4. 提交
   if (CONFIG.dryRun) {
-    console.log('[meow] ⏸️  DRY RUN - 請檢查瀏覽器上的內容，確認沒問題後按 Ctrl+C 結束');
+    console.log(
+      '[meow] ⏸️  DRY RUN - 請檢查瀏覽器上的內容，確認沒問題後按 Ctrl+C 結束',
+    );
     await sleep(300000);
   } else {
     await page.locator('button[name="submit_post"]').click();
@@ -226,14 +308,20 @@ async function main() {
   // 設定 log 檔案
   const logDir = path.join(__dirname, 'logs');
   if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true });
-  const twNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Taipei' }));
+  const twNow = new Date(
+    new Date().toLocaleString('en-US', { timeZone: 'Asia/Taipei' }),
+  );
   const dateStr = `${twNow.getFullYear()}-${String(twNow.getMonth() + 1).padStart(2, '0')}-${String(twNow.getDate()).padStart(2, '0')}`;
   const logFile = path.join(logDir, `${dateStr}.log`);
   const logStream = fs.createWriteStream(logFile, { flags: 'a' });
 
   const origLog = console.log;
   const origError = console.error;
-  const timestamp = () => new Date().toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false });
+  const timestamp = () =>
+    new Date().toLocaleTimeString('zh-TW', {
+      timeZone: 'Asia/Taipei',
+      hour12: false,
+    });
 
   console.log = (...args) => {
     const msg = `[${timestamp()}] ${args.join(' ')}`;
@@ -264,7 +352,10 @@ async function main() {
     headless: CONFIG.headless,
     // 如果需要慢動作 debug，取消下面這行的註解
     // slowMo: 500,
-    args: ['--disable-blink-features=AutomationControlled', '--window-position=116,130'],
+    args: [
+      '--disable-blink-features=AutomationControlled',
+      '--window-position=116,130',
+    ],
   });
   console.log('[browser] 瀏覽器已啟動');
   const context = await browser.newContext();
@@ -293,4 +384,13 @@ async function main() {
   }
 }
 
-main();
+if (require.main === module) {
+  main();
+}
+
+module.exports = {
+  CONFIG,
+  postTo168Forum,
+  checkMeowMaple,
+  submitToMeowMaple,
+};
