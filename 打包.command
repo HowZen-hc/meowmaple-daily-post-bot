@@ -18,6 +18,8 @@ cp daily-post.js notify.js setup.js register-task.ps1 config.js "${STAGE}"/
 cp package.json package-lock.json "${STAGE}"/
 # 朋友端的雙擊啟動器與說明
 cp "① 設定.bat" "② 立即測試.bat" "說明.txt" "${STAGE}"/
+# Windows cmd 需要 CRLF 換行，否則 .bat 一開就閃退；保險起見打包時強制正規化
+for b in "${STAGE}"/*.bat; do perl -i -pe 's/\r?\n/\r\n/' "$b"; done
 
 # 依賴（Mac 上安裝的 node_modules 可直接在 Windows 用；唯一原生檔 fsevents 為
 # macOS 專用的 optional 依賴，本專案未使用，Windows 會自動略過）
