@@ -482,6 +482,7 @@ if (require.main === module) {
 
 module.exports = {
   CONFIG,
+  launchBrowser,
   postTo168Forum,
   checkMeowMaple,
   submitToMeowMaple,
