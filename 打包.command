@@ -14,10 +14,10 @@ mkdir -p "${STAGE}"
 
 echo "== 複製必要檔案 =="
 # 程式與設定
-cp daily-post.js test-connection.js notify.js setup.js register-task.ps1 unregister-task.ps1 config.js "${STAGE}"/
+cp daily-post.js check-credentials.js notify.js setup.js register-task.ps1 unregister-task.ps1 config.js "${STAGE}"/
 cp package.json package-lock.json "${STAGE}"/
 # 朋友端的雙擊啟動器與說明
-cp "① 設定.bat" "② 立即測試.bat" "③ 移除.bat" "④ 測試連線.bat" "說明.txt" "${STAGE}"/
+cp "① 設定.bat" "② 立即測試.bat" "③ 移除.bat" "④ 檢查帳密.bat" "說明.txt" "${STAGE}"/
 # Windows cmd 需要 CRLF 換行，否則 .bat 一開就閃退；保險起見打包時強制正規化
 for b in "${STAGE}"/*.bat; do perl -i -pe 's/\r?\n/\r\n/' "$b"; done
 # PowerShell 5.1 在繁中系統會用 Big5 讀無 BOM 的 .ps1，中文註解會弄壞解析；

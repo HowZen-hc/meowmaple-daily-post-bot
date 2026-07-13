@@ -95,11 +95,9 @@ async function launchBrowser() {
   throw new Error('找不到可用的瀏覽器（Chrome / Edge / Chromium 都無法啟動）');
 }
 
-// ====== Step 2: 登入 168 論壇並回覆 ======
-async function postTo168Forum(context) {
-  console.log('[168] 開始登入論壇...');
-  const page = await context.newPage();
-
+// 登入 168 論壇（只登入，不留言）。正式流程與「檢查帳密」都用這個；
+// 登入失敗就丟錯，不再默默繼續（未登入狀態跑到後面只會炸得更難懂）。
+async function loginTo168Forum(page) {
   // 1. 前往論壇首頁觸發 cookie
   console.log('[168] 前往論壇首頁...');
   await page.goto(CONFIG.forum.baseUrl, {
@@ -124,11 +122,18 @@ async function postTo168Forum(context) {
   );
   const loginText = await loginResponse.text();
   console.log(`[168] 登入結果: status=${loginResponse.status()}`);
-  if (loginText.includes('succeedhandle')) {
-    console.log('[168] 登入成功');
-  } else {
+  if (!loginText.includes('succeedhandle')) {
     console.log('[168] 登入回應:', loginText.substring(0, 200));
+    throw new Error('168 論壇登入失敗（帳號或密碼可能錯誤）');
   }
+  console.log('[168] 登入成功');
+}
+
+// ====== Step 2: 登入 168 論壇並回覆 ======
+async function postTo168Forum(context) {
+  console.log('[168] 開始登入論壇...');
+  const page = await context.newPage();
+  await loginTo168Forum(page);
   await sleep(2000);
 
   // 3. 前往文章頁面
@@ -483,6 +488,7 @@ if (require.main === module) {
 module.exports = {
   CONFIG,
   launchBrowser,
+  loginTo168Forum,
   postTo168Forum,
   checkMeowMaple,
   submitToMeowMaple,

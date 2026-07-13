@@ -114,6 +114,17 @@ function renderForm(env, opts = {}) {
   <input type="hidden" name="csrf" value="${CSRF}">
   <button type="submit">儲存並設定排程</button>
 </form>
+<script>
+  // 送出後會實際登入兩個網站驗證帳密（約 30–60 秒），先把按鈕鎖住並提示，
+  // 避免使用者以為當機或重複送出
+  document.querySelector('form').addEventListener('submit', function () {
+    var b = document.querySelector('button[type="submit"]');
+    setTimeout(function () {
+      b.disabled = true;
+      b.textContent = '正在驗證帳號密碼（約 30～60 秒），請稍候…';
+    }, 0);
+  });
+</script>
 </body></html>`;
 }
 
@@ -131,9 +142,43 @@ function renderDone(hour) {
 <div class="card">
   <div class="big">✅</div>
   <h1>設定完成</h1>
-  <p>已排定每天 <b>${t}</b> 自動執行。</p>
+  <p>帳號密碼已驗證通過，已排定每天 <b>${t}</b> 自動執行。</p>
   <p>可以關閉這個視窗了。</p>
-</div></body></html>`;
+</div>
+<script>
+  // 嘗試自動關閉分頁（多數瀏覽器只允許關閉由指令碼開啟的分頁，失敗就留著）
+  setTimeout(function () { window.close(); }, 2000);
+</script>
+</body></html>`;
+}
+
+// 用剛存好的 secrets.json 實際登入兩個網站驗證帳密（唯讀，不發文）。
+// 開新的 node 程序跑，才會讀到最新寫入的 secrets.json。
+function verifyCredentials() {
+  return new Promise((resolve) => {
+    const js = path.join(ROOT, 'check-credentials.js');
+    const child = spawn(process.execPath, [js, '--json'], { cwd: ROOT });
+    let out = '';
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (out += d));
+    // 兩個網站登入正常約 30–60 秒；120 秒還沒完就當失敗，避免表單卡死
+    const timer = setTimeout(() => child.kill(), 120000);
+    child.on('close', () => {
+      clearTimeout(timer);
+      const m = out.match(/RESULT:(\{.*\})/);
+      let result = null;
+      try {
+        result = m ? JSON.parse(m[1]) : null;
+      } catch (e) {
+        result = null;
+      }
+      resolve(result);
+    });
+    child.on('error', () => {
+      clearTimeout(timer);
+      resolve(null);
+    });
+  });
 }
 
 // 呼叫 PowerShell 註冊 Windows 工作排程
@@ -252,6 +297,27 @@ const server = http.createServer((req, res) => {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(
           renderForm(toFormShape(data), { error: '寫入設定失敗：' + e.message }),
+        );
+        return;
+      }
+
+      // 當場驗證帳密（實際登入兩個網站，唯讀不發文）；錯了直接請使用者改，
+      // 不註冊排程 —— 免得排到一個注定天天失敗的工作。遊戲 ID 不驗證。
+      const v = await verifyCredentials();
+      if (!v || !v.ok) {
+        const msg = v
+          ? [
+              v.meow.ok ? null : `貓貓谷：${v.meow.error}`,
+              v.forum.ok ? null : `論壇：${v.forum.error}`,
+            ]
+              .filter(Boolean)
+              .join('；')
+          : '驗證程序未完成（逾時或中斷），請確認網路後再試一次';
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(
+          renderForm(toFormShape(data), {
+            error: '帳密驗證失敗 — ' + msg + '（尚未設定排程）',
+          }),
         );
         return;
       }

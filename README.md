@@ -39,13 +39,15 @@ sequenceDiagram
 ├─ node_modules/       ← 依賴（含 playwright，不含 Chromium）
 ├─ daily-post.js
 ├─ setup.js
+├─ check-credentials.js ← 實際登入驗證帳密（唯讀，不發文）
 ├─ config.js
 ├─ register-task.ps1    ← 註冊排程（S4U 背景執行，不跳 CMD 視窗）
 ├─ unregister-task.ps1  ← 移除排程
 ├─ notify.js
-├─ ① 設定.bat
+├─ ① 設定.bat           ← 送出時自動驗證帳密，錯誤當場擋下
 ├─ ② 立即測試.bat
 ├─ ③ 移除.bat           ← 不想用了：刪排程 + 可直接刪資料夾
+├─ ④ 檢查帳密.bat       ← 隨時重驗帳密 + 發 Discord 測試訊息
 └─ 說明.txt
 ```
 
