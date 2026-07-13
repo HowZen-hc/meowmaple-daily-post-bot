@@ -14,7 +14,7 @@ mkdir -p "${STAGE}"
 
 echo "== 複製必要檔案 =="
 # 程式與設定
-cp daily-post.js check-credentials.js notify.js setup.js register-task.ps1 unregister-task.ps1 config.js "${STAGE}"/
+cp daily-post.js check-credentials.js notify.js setup.js register-task.ps1 unregister-task.ps1 run-hidden.vbs config.js "${STAGE}"/
 cp package.json package-lock.json "${STAGE}"/
 # 朋友端的雙擊啟動器與說明
 cp "① 設定.bat" "② 立即測試.bat" "③ 移除.bat" "④ 檢查帳密.bat" "說明.txt" "${STAGE}"/
@@ -25,6 +25,10 @@ for b in "${STAGE}"/*.bat; do perl -i -pe 's/\r?\n/\r\n/' "$b"; done
 for p in "${STAGE}"/*.ps1; do
   perl -i -pe 's/\r?\n/\r\n/' "$p"
   perl -0777 -i -pe 's/^\xEF\xBB\xBF//; $_ = "\xEF\xBB\xBF" . $_' "$p"
+done
+# .vbs 保持純 ASCII（wscript 用 ANSI 讀檔）+ CRLF
+for v in "${STAGE}"/*.vbs; do
+  perl -i -pe 's/\r?\n/\r\n/' "$v"
 done
 
 # 依賴（Mac 上安裝的 node_modules 可直接在 Windows 用；唯一原生檔 fsevents 為

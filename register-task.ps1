@@ -5,17 +5,14 @@ param([ValidateRange(0, 23)][int]$Hour = 9)
 $ErrorActionPreference = 'Stop'
 try {
   $root    = $PSScriptRoot
-  $nodeExe = Join-Path $root 'node.exe'
-  $script  = Join-Path $root 'daily-post.js'
+  $vbs     = Join-Path $root 'run-hidden.vbs'
   $taskName = '貓貓谷每日推文'
 
-  if (-not (Test-Path $nodeExe)) {
-    # 資料夾沒有可攜版 node.exe 時，退回系統 PATH 上的 node
-    $nodeExe = 'node'
-  }
-
+  # 透過 wscript + VBS 以「完全隱藏視窗」啟動 node：
+  # S4U 註冊失敗退回 Interactive 時，排程觸發才不會在桌面閃出 CMD 視窗。
+  # （node.exe 缺檔時退回 PATH 上的 node 的邏輯在 run-hidden.vbs 內。）
   $time = '{0:D2}:00' -f $Hour
-  $action  = New-ScheduledTaskAction -Execute $nodeExe -Argument "`"$script`"" -WorkingDirectory $root
+  $action  = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument "`"$vbs`"" -WorkingDirectory $root
   $trigger = New-ScheduledTaskTrigger -Daily -At $time
   $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable `
                 -DontStopIfGoingOnBatteries -AllowStartIfOnBatteries `

@@ -41,7 +41,8 @@ sequenceDiagram
 ├─ setup.js
 ├─ check-credentials.js ← 實際登入驗證帳密（唯讀，不發文）
 ├─ config.js
-├─ register-task.ps1    ← 註冊排程（S4U 背景執行，不跳 CMD 視窗）
+├─ register-task.ps1    ← 註冊排程（S4U 背景執行；不允許 S4U 時退回 Interactive）
+├─ run-hidden.vbs       ← 排程用隱藏視窗啟動器（Interactive 也不閃 CMD）
 ├─ unregister-task.ps1  ← 移除排程
 ├─ notify.js
 ├─ ① 設定.bat           ← 送出時自動驗證帳密，錯誤當場擋下
