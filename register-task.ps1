@@ -21,8 +21,18 @@ try {
                 -DontStopIfGoingOnBatteries -AllowStartIfOnBatteries `
                 -ExecutionTimeLimit (New-TimeSpan -Minutes 15)
 
-  Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger `
-    -Settings $settings -Description '每日自動推文' -Force | Out-Null
+  # 用 S4U「不論使用者是否登入都執行」→ 工作在背景 session 執行，不會跳出 CMD 視窗
+  # （搭配 headless 瀏覽器，整個過程看不到）。少數環境不允許 S4U 時，退回互動式
+  # （會顯示視窗）以確保仍能註冊成功。
+  try {
+    $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType S4U -RunLevel Limited
+    Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger `
+      -Settings $settings -Principal $principal -Description '每日自動推文' -Force | Out-Null
+  }
+  catch {
+    Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger `
+      -Settings $settings -Description '每日自動推文' -Force | Out-Null
+  }
 
   Write-Output 'OK'
 }

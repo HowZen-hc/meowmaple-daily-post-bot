@@ -40,10 +40,12 @@ sequenceDiagram
 ├─ daily-post.js
 ├─ setup.js
 ├─ config.js
-├─ register-task.ps1
+├─ register-task.ps1    ← 註冊排程（S4U 背景執行，不跳 CMD 視窗）
+├─ unregister-task.ps1  ← 移除排程
 ├─ notify.js
 ├─ ① 設定.bat
 ├─ ② 立即測試.bat
+├─ ③ 移除.bat           ← 不想用了：刪排程 + 可直接刪資料夾
 └─ 說明.txt
 ```
 
