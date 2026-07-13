@@ -124,7 +124,11 @@ async function loginTo168Forum(page) {
   console.log(`[168] 登入結果: status=${loginResponse.status()}`);
   if (!loginText.includes('succeedhandle')) {
     console.log('[168] 登入回應:', loginText.substring(0, 200));
-    throw new Error('168 論壇登入失敗（帳號或密碼可能錯誤）');
+    // Discuz 的回應會帶原因（例：登錄失敗，您還可以嘗試 4 次 → 錯 5 次會被暫時鎖定），
+    // 直接轉告使用者，比籠統的「可能錯誤」有用
+    const m = loginText.match(/<!\[CDATA\[([^<]*)/);
+    const siteMsg = m && m[1].trim() ? `：${m[1].trim()}` : '（帳號或密碼可能錯誤）';
+    throw new Error('168 論壇登入失敗' + siteMsg);
   }
   console.log('[168] 登入成功');
 }

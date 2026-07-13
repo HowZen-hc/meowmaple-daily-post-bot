@@ -306,10 +306,7 @@ const server = http.createServer((req, res) => {
       const v = await verifyCredentials();
       if (!v || !v.ok) {
         const msg = v
-          ? [
-              v.meow.ok ? null : `貓貓谷：${v.meow.error}`,
-              v.forum.ok ? null : `論壇：${v.forum.error}`,
-            ]
+          ? [v.meow.ok ? null : v.meow.error, v.forum.ok ? null : v.forum.error]
               .filter(Boolean)
               .join('；')
           : '驗證程序未完成（逾時或中斷），請確認網路後再試一次';
