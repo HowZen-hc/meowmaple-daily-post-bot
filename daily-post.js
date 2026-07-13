@@ -1,7 +1,25 @@
 require('dotenv').config();
-const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
+
+// 讀取設定精靈產生的 secrets.json（JSON 能安全容納任何特殊字元的密碼，
+// 不像 .env 對 " 和 \ 有跳脫限制）。存在時覆蓋到 process.env。
+(function loadSecrets() {
+  try {
+    const p = path.join(__dirname, 'secrets.json');
+    if (fs.existsSync(p)) {
+      const s = JSON.parse(fs.readFileSync(p, 'utf8'));
+      for (const k of Object.keys(s)) {
+        if (s[k] != null && s[k] !== '') process.env[k] = String(s[k]);
+      }
+    }
+  } catch (e) {
+    console.error('讀取 secrets.json 失敗:', e.message);
+  }
+})();
+
+const { chromium } = require('playwright');
+const notify = require('./notify');
 
 // ====== 設定區 ======
 const CONFIG = {
@@ -20,6 +38,8 @@ const CONFIG = {
     username: process.env.MEOW_USERNAME || '',
     password: process.env.MEOW_PASSWORD || '',
   },
+  // 使用者遊戲 ID（不是機密，用來在通知中識別是誰）
+  gameId: process.env.GAME_ID || '',
   // 截圖存放路徑
   screenshotDir: path.join(__dirname, 'screenshots'),
   // 是否 headless
@@ -45,6 +65,34 @@ function getReplyText() {
 
 async function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// 依序嘗試使用系統已安裝的瀏覽器：Chrome → Edge → 內建 Chromium（開發用）
+// 這樣使用者不必額外下載 170MB 的 Chromium
+async function launchBrowser() {
+  const base = {
+    headless: CONFIG.headless,
+    args: [
+      '--disable-blink-features=AutomationControlled',
+      '--window-position=116,130',
+    ],
+  };
+  const attempts = [
+    { channel: 'chrome', label: 'Chrome' },
+    { channel: 'msedge', label: 'Edge' },
+    { channel: null, label: '內建 Chromium' },
+  ];
+  for (const a of attempts) {
+    try {
+      const opts = a.channel ? { ...base, channel: a.channel } : base;
+      const browser = await chromium.launch(opts);
+      console.log(`[browser] 使用 ${a.label}`);
+      return browser;
+    } catch (e) {
+      console.log(`[browser] ${a.label} 無法啟動，改試下一個...`);
+    }
+  }
+  throw new Error('找不到可用的瀏覽器（Chrome / Edge / Chromium 都無法啟動）');
 }
 
 // ====== Step 2: 登入 168 論壇並回覆 ======
@@ -238,10 +286,24 @@ async function checkMeowMaple(context) {
 
   // 2. 前往推文頁面
   console.log('[meow] 前往推文頁面...');
-  await page.goto(`${CONFIG.meow.baseUrl}/post_review.php`, {
+  const reviewResp = await page.goto(`${CONFIG.meow.baseUrl}/post_review.php`, {
     waitUntil: 'domcontentloaded',
   });
+  // HTTP 錯誤頁也可能沒有 .status-available，會被誤判成「已推文」，先擋掉
+  if (reviewResp && !reviewResp.ok()) {
+    throw new Error(`貓貓谷推文頁載入異常 (HTTP ${reviewResp.status()})`);
+  }
   await sleep(2000);
+
+  // 2b. 確認真的登入成功，否則下面「找不到 .status-available」會被誤判成
+  // 「今日已推文」而發出假成功通知。兩種登入失敗徵兆都擋：
+  //   (1) 被導回 signin 網址；(2) 頁面上仍出現密碼欄（被退回登入表單，網址沒變）
+  const bouncedToLogin =
+    /signin/.test(page.url()) ||
+    (await page.locator('input[type="password"]').count()) > 0;
+  if (bouncedToLogin) {
+    throw new Error('貓貓谷登入失敗（可能帳號或密碼錯誤）');
+  }
 
   // 3. 確認今日可提交
   const canSubmit = await page.locator('.status-available').count();
@@ -289,7 +351,8 @@ async function submitToMeowMaple({ page }, screenshotPath) {
 
   // 5. 確認結果
   const successAlert = await page.locator('.alert-success').count();
-  if (successAlert > 0) {
+  const confirmed = successAlert > 0;
+  if (confirmed) {
     console.log('[meow] ✅ 提交成功！');
   } else {
     console.log('[meow] ⚠️ 提交結果不確定，請手動確認');
@@ -300,7 +363,8 @@ async function submitToMeowMaple({ page }, screenshotPath) {
   }
 
   await page.close();
-  return true;
+  // 回傳是否「確認成功」，讓主流程決定要發 ✅ 還是 ⚠️ 通知（不確定時不謊報成功）
+  return confirmed;
 }
 
 // ====== Main ======
@@ -339,48 +403,58 @@ async function main() {
   console.log('========================================\n');
 
   // 檢查必要設定
-  if (!CONFIG.forum.username || !CONFIG.forum.password) {
-    console.error('❌ 請設定 FORUM_USERNAME 和 FORUM_PASSWORD 環境變數');
-    process.exit(1);
-  }
-  if (!CONFIG.meow.username || !CONFIG.meow.password) {
-    console.error('❌ 請設定 MEOW_USERNAME 和 MEOW_PASSWORD 環境變數');
-    process.exit(1);
+  if (
+    !CONFIG.forum.username ||
+    !CONFIG.forum.password ||
+    !CONFIG.meow.username ||
+    !CONFIG.meow.password
+  ) {
+    console.error('❌ 尚未設定帳號密碼，請先雙擊執行「① 設定.bat」填寫。');
+    await notify.failure(`${dateStr} 尚未設定帳號密碼`);
+    process.exitCode = 1;
+    return;
   }
 
-  const browser = await chromium.launch({
-    headless: CONFIG.headless,
-    // 如果需要慢動作 debug，取消下面這行的註解
-    // slowMo: 500,
-    args: [
-      '--disable-blink-features=AutomationControlled',
-      '--window-position=116,130',
-    ],
-  });
-  console.log('[browser] 瀏覽器已啟動');
-  const context = await browser.newContext();
-
+  let browser = null;
+  let step = '啟動';
   try {
+    // 瀏覽器啟動也放進 try：啟動失敗才會發失敗通知、且 finally 一定關得掉
+    browser = await launchBrowser();
+    console.log('[browser] 瀏覽器已啟動');
+    const context = await browser.newContext();
+
     // Step 1: 先檢查貓貓谷今日是否已推文
+    step = '檢查貓貓谷推文狀態';
     const meowSession = await checkMeowMaple(context);
     if (!meowSession) {
       console.log('\n✅ 今日已推文，無需執行');
+      await notify.success(`${dateStr} 今日已推文（略過）`);
       return;
     }
 
     // Step 2: 168 論壇回覆（開新分頁）
+    step = '168 論壇回覆';
     const screenshotPath = await postTo168Forum(context);
 
     // Step 3: 回到貓貓谷分頁提交推文
-    await submitToMeowMaple(meowSession, screenshotPath);
+    step = '貓貓谷提交推文';
+    const confirmed = await submitToMeowMaple(meowSession, screenshotPath);
 
-    console.log('\n✅ 全部完成！');
+    if (confirmed) {
+      console.log('\n✅ 全部完成！');
+      await notify.success(`${dateStr} 推文完成`);
+    } else {
+      console.log('\n⚠️ 已提交但結果不確定，請手動確認');
+      await notify.warn(`${dateStr} 已提交但結果不確定，請手動確認`);
+    }
   } catch (err) {
     console.error('\n❌ 執行失敗:', err.message);
     console.error(err.stack);
-    process.exit(1);
+    await notify.failure(`${dateStr} 失敗於「${step}」：${err.message}`);
+    // 用 exitCode 而非 process.exit()，讓 finally 的 browser.close() 與 log 寫入能完成
+    process.exitCode = 1;
   } finally {
-    await browser.close();
+    if (browser) await browser.close();
   }
 }
 

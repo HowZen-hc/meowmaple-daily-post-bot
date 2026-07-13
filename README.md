@@ -1,6 +1,7 @@
 # daily-post
 
-每日推文自動化工具 — 自動在 168 論壇留言並提交到貓貓谷推文系統。
+每日推文自動化工具 — 自動在 168 論壇（Discuz）留言並提交到貓貓谷推文系統。
+支援打包給**非開發者朋友（Windows）**使用：解壓 → 雙擊設定 → 填表 → 每天自動跑，出錯/成功都會通知維護者。
 
 ## 流程
 
@@ -9,79 +10,109 @@ sequenceDiagram
     participant S as Script
     participant M as 貓貓谷
     participant F as 168 論壇
+    participant D as Discord
 
-    S->>M: 登入
-    M-->>S: 登入成功
-    S->>M: 檢查今日推文狀態
+    S->>M: 登入 + 檢查今日推文狀態
     alt 已推文
         M-->>S: 已提交過
-        Note over S: 跳過，結束
+        S->>D: ✅ [遊戲ID] 今日已推文（心跳）
     else 未推文
-        M-->>S: 尚未提交
-        S->>F: 登入
-        F-->>S: 登入成功
-        S->>F: 留言 MM/DD 貓貓谷推廣領獎勵 x3
-        F-->>S: 留言成功
-        S->>F: 載入最後一頁，截圖留言
-        F-->>S: 截圖完成
-        S->>M: 上傳截圖，提交推文
-        M-->>S: 提交成功
+        S->>F: 登入 → 留言 → 截圖
+        S->>M: 上傳截圖 + 提交推文
+        alt 成功
+            S->>D: ✅ [遊戲ID] 推文完成
+        else 失敗
+            S->>D: ❌ [遊戲ID] 失敗於某步驟（已濾帳密）
+        end
     end
 ```
 
-## 安裝
+---
+
+## A. 給非開發者朋友（Windows）
+
+發行包內容：
+
+```
+貓貓谷每日推文/
+├─ node.exe            ← 可攜版 Node（免安裝）
+├─ node_modules/       ← 依賴（含 playwright，不含 Chromium）
+├─ daily-post.js
+├─ setup.js
+├─ config.js
+├─ register-task.ps1
+├─ notify.js
+├─ ① 設定.bat
+├─ ② 立即測試.bat
+└─ 說明.txt
+```
+
+**使用步驟：**
+
+1. 解壓縮整個資料夾（放桌面即可）。
+2. 雙擊 **「① 設定.bat」** → 會自動打開瀏覽器表單，填入：
+   - 排程時間（每天幾點）
+   - 遊戲 ID、貓貓谷帳號密碼（＝遊戲帳號密碼）
+   - Discuz（168 論壇）帳號密碼
+3. 按「儲存並設定排程」→ 完成。之後每天會自動執行（當下沒開機，開機後會補跑）。
+4. 想馬上測一次：雙擊 **「② 立即測試.bat」**（會顯示瀏覽器讓你看過程）。
+
+> 瀏覽器用系統已安裝的 **Chrome 或 Edge**，不需另外下載。
+> 帳號密碼只存在你自己電腦的 `secrets.json`，不會上傳；**請勿把整個資料夾分享給別人**。
+
+---
+
+## B. 維護者：如何打包發行
+
+1. 在本機把依賴裝好（**不含 Chromium**，因為改用系統 Chrome/Edge）：
+   ```bash
+   npm install --omit=dev   # 或 npm install
+   ```
+2. 下載 **Windows 可攜版 Node**（[nodejs.org](https://nodejs.org/en/download) 的 Windows Binary .zip），
+   解壓後把裡面的 `node.exe` 放進專案根目錄。
+3. 設定 Discord 通知：`cp config.example.js config.js`，在 `config.js` 填入你的 webhook 網址（見下）。
+   `config.js` 已被 `.gitignore` 忽略，不會上傳（公開 repo 才不會洩漏網址）。
+4. 把整個資料夾（含 `node_modules/`、`node.exe`，**排除** `secrets.json`）壓成 zip 發給朋友。
+
+### 設定 Discord webhook
+
+`webhook` 不是程式，只是一條 Discord 頻道給的網址：
+
+1. Discord 建一個**專用監控伺服器**（或用版主給你的**私密**頻道）。
+2. 頻道齒輪 → 整合 → Webhook → 新增 → 複製網址。
+3. 貼到 `config.js` 的 `discordWebhookUrl`。
+
+所有朋友共用你這一條網址，訊息會標上 `[遊戲ID]`，你就知道是誰。留空時通知會自動略過，不影響推文。
+
+`config.js` 其他選項：
+
+| 選項 | 說明 |
+|------|------|
+| `notifyOnSuccess` | 成功也通知（心跳），可看出「誰的電腦沒開」 |
+| `maxNotifiesPerHour` | 每台機器每小時通知上限，避免壞掉狂送 |
+
+安全：通知外送前會自動把帳號/密碼替換成 `***`（見 `notify.js` 的 `redact`）。
+
+---
+
+## C. 開發者本機執行
 
 ```bash
 npm install
-npx playwright install chromium
+npx playwright install chromium   # 本機開發用；發行包不需要
 ```
 
-## 設定
-
-建立 `.env` 檔案：
-
-```
-FORUM_USERNAME=你的168帳號
-FORUM_PASSWORD=你的168密碼
-MEOW_USERNAME=你的貓貓谷帳號
-MEOW_PASSWORD=你的貓貓谷密碼
-```
-
-## 執行
+憑證來源二選一：`secrets.json`（設定精靈產生，優先）或 `.env`（見 `.env.example`）。
 
 | 指令 | 瀏覽器 | 送出 | 用途 |
 |------|--------|------|------|
-| `npm start` | 背景執行 | 會送出 | 正式自動化 |
-| `npm run watch` | 顯示視窗 | 會送出 | 觀看執行過程 |
+| `npm start` | 背景 | 會送出 | 正式 |
+| `npm run watch` | 顯示視窗 | 會送出 | 觀看過程 |
 | `npm run debug` | 顯示視窗 | 不送出 | 開發測試 |
 
-## 排程自動執行（Cron Job）
-
-使用 crontab 設定每日自動執行：
-
-```bash
-crontab -e
-```
-
-加入以下內容（每天早上 9:00 執行）：
-
-```
-0 9 * * * cd /path/to/daily-post && npm start > /dev/null 2>&1
-```
-
-- 將 `/path/to/daily-post` 換成你的專案路徑
-- 時間格式：`分 時 日 月 星期`，可依需求調整
-- 已推文過會自動跳過，不會重複留言
+排程（Windows 工作排程器，由設定精靈自動註冊）：一次性腳本，跑完自己結束；
+也可手動：`powershell -ExecutionPolicy Bypass -File register-task.ps1 -Hour 9`
 
 ## 日誌
 
-每次執行會在 `logs/` 下產生以日期命名的 log 檔（如 `2026-04-07.log`），每行帶時間戳，同一天多次執行會 append 在同一個檔案。
-
-## 檔案結構
-
-```
-daily-post.js    # 主程式
-.env             # 帳號密碼（不要上傳）
-screenshots/     # 截圖暫存
-logs/            # 執行日誌
-```
+每次執行在 `logs/` 產生以日期命名的 log，每行帶時間戳。
