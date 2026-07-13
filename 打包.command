@@ -20,6 +20,12 @@ cp package.json package-lock.json "${STAGE}"/
 cp "① 設定.bat" "② 立即測試.bat" "說明.txt" "${STAGE}"/
 # Windows cmd 需要 CRLF 換行，否則 .bat 一開就閃退；保險起見打包時強制正規化
 for b in "${STAGE}"/*.bat; do perl -i -pe 's/\r?\n/\r\n/' "$b"; done
+# PowerShell 5.1 在繁中系統會用 Big5 讀無 BOM 的 .ps1，中文註解會弄壞解析；
+# 強制加 UTF-8 BOM + CRLF，PowerShell 才會正確以 UTF-8 讀取
+for p in "${STAGE}"/*.ps1; do
+  perl -i -pe 's/\r?\n/\r\n/' "$p"
+  perl -0777 -i -pe 's/^\xEF\xBB\xBF//; $_ = "\xEF\xBB\xBF" . $_' "$p"
+done
 
 # 依賴（Mac 上安裝的 node_modules 可直接在 Windows 用；唯一原生檔 fsevents 為
 # macOS 專用的 optional 依賴，本專案未使用，Windows 會自動略過）

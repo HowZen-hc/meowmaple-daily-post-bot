@@ -1,4 +1,4 @@
-# 註冊 Windows 工作排程：每天固定時間跑 daily-post.js，跑完自己結束。
+﻿# 註冊 Windows 工作排程：每天固定時間跑 daily-post.js，跑完自己結束。
 # 由 setup.js 呼叫，也可手動：powershell -ExecutionPolicy Bypass -File register-task.ps1 -Hour 9
 param([ValidateRange(0, 23)][int]$Hour = 9)
 
