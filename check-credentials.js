@@ -22,12 +22,14 @@ const asJson = process.argv.includes('--json');
     forum: { ok: false, error: '' },
   };
 
-  if (
-    !CONFIG.meow.username ||
-    !CONFIG.meow.password ||
-    !CONFIG.forum.username ||
-    !CONFIG.forum.password
-  ) {
+  const configured = !!(
+    CONFIG.meow.username &&
+    CONFIG.meow.password &&
+    CONFIG.forum.username &&
+    CONFIG.forum.password
+  );
+
+  if (!configured) {
     const msg = '尚未設定帳號密碼，請先雙擊「① 設定.bat」填寫';
     console.error(`❌ ${msg}`);
     result.meow.error = msg;
@@ -77,6 +79,8 @@ const asJson = process.argv.includes('--json');
   if (asJson) {
     // 給 setup.js 的機器可讀結果（固定放最後一行）
     console.log('RESULT:' + JSON.stringify(result));
+  } else if (!configured) {
+    // 還沒設定就不發 Discord —— 「有人還沒跑 ①」對維護者不是有用資訊，別當噪音
   } else {
     // 人工執行：發一則 Discord 測試訊息（用 post，不受 notifyOnSuccess 開關影響）
     console.log('\n→ 發送測試訊息到 Discord...');
