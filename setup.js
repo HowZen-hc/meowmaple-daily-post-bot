@@ -348,6 +348,7 @@ server.on('error', (e) => {
   } else {
     console.error('[setup] 無法開啟設定介面:', e.message);
   }
+  console.error('請把這個視窗截圖、回報給提供工具的人；按任意鍵可關閉視窗。');
   process.exit(1);
 });
 

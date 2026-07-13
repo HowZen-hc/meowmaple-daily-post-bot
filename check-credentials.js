@@ -101,6 +101,11 @@ const asJson = process.argv.includes('--json');
       console.log('⚠️ Discord 未送出（未設定 webhook 或已達每小時上限），請確認 config.js。');
     }
     console.log('\n====== 檢查結束 ======');
+    if (result.ok) {
+      console.log('檢查通過，此視窗將自動關閉。');
+    } else {
+      console.log('請把這個視窗截圖、回報給提供工具的人；按任意鍵可關閉視窗。');
+    }
   }
 
   if (!result.ok) process.exitCode = 1;

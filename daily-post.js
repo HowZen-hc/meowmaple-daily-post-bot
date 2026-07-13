@@ -122,7 +122,11 @@ async function loginTo168Forum(page) {
   );
   const loginText = await loginResponse.text();
   console.log(`[168] 登入結果: status=${loginResponse.status()}`);
-  if (!loginText.includes('succeedhandle')) {
+  // Discuz 登入成功有兩種回應：呼叫 succeedhandle_ls(...)，或（quickforward 時）
+  // 回 window.location.href='...' 跳轉指令 —— 兩種都算成功（Windows 實測踩到後者）
+  const loginOk =
+    loginText.includes('succeedhandle') || loginText.includes('location.href');
+  if (!loginOk) {
     console.log('[168] 登入回應:', loginText.substring(0, 200));
     // Discuz 的回應會帶原因（例：登錄失敗，您還可以嘗試 4 次 → 錯 5 次會被暫時鎖定），
     // 直接轉告使用者，比籠統的「可能錯誤」有用
@@ -478,6 +482,10 @@ async function main() {
     console.error('\n❌ 執行失敗:', err.message);
     console.error(err.stack);
     await notify.failure(`${dateStr} 失敗於「${step}」：${err.message}`);
+    // 手動執行（②，有視窗）才提示截圖；排程跑的 log 不用這行
+    if (!CONFIG.headless) {
+      console.error('請把這個視窗截圖、回報給提供工具的人；按任意鍵可關閉視窗。');
+    }
     // 用 exitCode 而非 process.exit()，讓 finally 的 browser.close() 與 log 寫入能完成
     process.exitCode = 1;
   } finally {
