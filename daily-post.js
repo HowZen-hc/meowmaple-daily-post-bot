@@ -70,12 +70,13 @@ async function sleep(ms) {
 // 依序嘗試使用系統已安裝的瀏覽器：Chrome → Edge → 內建 Chromium（開發用）
 // 這樣使用者不必額外下載 170MB 的 Chromium
 async function launchBrowser() {
+  // --window-position 只給「有視窗」模式用；headless 下新版 Chrome 其實會建立
+  // 一個隱藏視窗，帶位置參數可能害它漏到桌面上（Windows 實測出現空白視窗）
+  const args = ['--disable-blink-features=AutomationControlled'];
+  if (!CONFIG.headless) args.push('--window-position=116,130');
   const base = {
     headless: CONFIG.headless,
-    args: [
-      '--disable-blink-features=AutomationControlled',
-      '--window-position=116,130',
-    ],
+    args,
   };
   const attempts = [
     { channel: 'chrome', label: 'Chrome' },
