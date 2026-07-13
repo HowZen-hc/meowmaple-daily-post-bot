@@ -305,16 +305,25 @@ async function checkMeowMaple(context) {
     throw new Error('貓貓谷登入失敗（可能帳號或密碼錯誤）');
   }
 
-  // 3. 確認今日可提交
+  // 3. 判斷今日狀態：正向認出「可提交」與「已提交」兩種已知狀態；
+  //    兩者皆非時寧可報錯，也不要因網站改版而謊報成功（見 review P1）。
   const canSubmit = await page.locator('.status-available').count();
-  if (canSubmit === 0) {
+  if (canSubmit > 0) {
+    console.log('[meow] 今日尚未推文，繼續執行');
+    return { page };
+  }
+
+  // 正向確認：這句只在今天提交過後才會出現
+  const doneLoc = page.getByText('今日提交額度已用完');
+  const alreadyDone =
+    (await doneLoc.count()) > 0 && (await doneLoc.first().isVisible());
+  if (alreadyDone) {
     console.log('[meow] 今日已提交過，跳過全部流程');
     await page.close();
     return null;
   }
 
-  console.log('[meow] 今日尚未推文，繼續執行');
-  return { page };
+  throw new Error('貓貓谷推文頁狀態無法判定（可能已改版，請人工確認）');
 }
 
 // ====== Step 3: 在貓貓谷提交推文 ======
