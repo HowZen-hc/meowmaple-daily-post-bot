@@ -305,18 +305,27 @@ async function checkMeowMaple(context) {
     throw new Error('貓貓谷登入失敗（可能帳號或密碼錯誤）');
   }
 
-  // 3. 判斷今日狀態：正向認出「可提交」與「已提交」兩種已知狀態；
-  //    兩者皆非時寧可報錯，也不要因網站改版而謊報成功（見 review P1）。
+  // 3. 判斷今日狀態（已用真實 DOM 驗證）：
+  //    可提交 → 出現 .status-available（「今日可提交」徽章，實測 count=1）
+  //    已提交 → 徽章區 .daily-status 仍在但非 available，或出現「今日提交額度已用完/今日已提交」
+  //    兩者皆非 → 頁面異常/改版，寧可報錯也不謊報成功（見 review P1）
   const canSubmit = await page.locator('.status-available').count();
   if (canSubmit > 0) {
     console.log('[meow] 今日尚未推文，繼續執行');
     return { page };
   }
 
-  // 正向確認：這句只在今天提交過後才會出現
-  const doneLoc = page.getByText('今日提交額度已用完');
-  const alreadyDone =
-    (await doneLoc.count()) > 0 && (await doneLoc.first().isVisible());
+  // 只用「已提交」才會出現的正向徵兆（.daily-status 兩種狀態都在，不能拿來當證據）
+  const alreadyDone = await page.evaluate(() => {
+    const box = document.querySelector('.daily-status');
+    const boxText = box ? box.innerText : '';
+    const body = document.body ? document.body.innerText : '';
+    return (
+      !!document.querySelector('.status-unavailable') || // 與 .status-available 對稱的已提交徽章
+      /今日已提交/.test(boxText) || // 徽章區文字（限定在 .daily-status 內）
+      /今日提交額度已用完/.test(body) // 中間面板文字（已提交才出現）
+    );
+  });
   if (alreadyDone) {
     console.log('[meow] 今日已提交過，跳過全部流程');
     await page.close();
