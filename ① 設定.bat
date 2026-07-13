@@ -9,6 +9,7 @@ echo.
 "%NODE%" setup.js
 if errorlevel 1 (
   echo.
-  echo 發生問題，請把上面的訊息截圖回報。
-  pause
+  echo [失敗] 發生問題，請把上面的訊息截圖、回報給提供工具的人。
+  echo 按任意鍵即可關閉此視窗...
+  pause >nul
 )
