@@ -1,0 +1,67 @@
+#!/bin/bash
+# 在 Mac 上打包發行給朋友的 zip。雙擊即可，或於終端機執行。
+# 產出：dist/貓貓谷每日推文.zip（含 node_modules，朋友端零安裝、免網路）
+set -euo pipefail
+cd "$(dirname "$0")"
+
+NAME="貓貓谷每日推文"
+OUT="dist"
+STAGE="${OUT}/${NAME}"
+
+echo "== 清理舊的打包 =="
+rm -rf "${STAGE}" "${OUT}/${NAME}.zip"
+mkdir -p "${STAGE}"
+
+echo "== 複製必要檔案 =="
+# 程式與設定
+cp daily-post.js notify.js setup.js register-task.ps1 config.js "${STAGE}"/
+cp package.json package-lock.json "${STAGE}"/
+# 朋友端的雙擊啟動器與說明
+cp "① 設定.bat" "② 立即測試.bat" "說明.txt" "${STAGE}"/
+
+# 依賴（Mac 上安裝的 node_modules 可直接在 Windows 用；唯一原生檔 fsevents 為
+# macOS 專用的 optional 依賴，本專案未使用，Windows 會自動略過）
+echo "== 複製 node_modules（約 15M）=="
+cp -R node_modules "${STAGE}"/node_modules
+rm -rf "${STAGE}"/node_modules/fsevents 2>/dev/null || true
+
+# 可攜版 Node
+if [ -f node.exe ]; then
+  echo "== 複製 node.exe =="
+  cp node.exe "${STAGE}"/
+else
+  echo "⚠️  找不到 node.exe（Windows 可攜版 Node）。zip 仍會產生，但朋友端無法執行。"
+  echo "    請到 https://nodejs.org 下載 Windows Binary (.zip)，解壓後把裡面的"
+  echo "    node.exe 放進本專案根目錄，再重跑一次打包。"
+fi
+
+echo "== 安全檢查：確認機密沒被打包 =="
+FAIL=0
+for f in secrets.json .env .env.example .git .claude logs screenshots config.example.js; do
+  if [ -e "${STAGE}/${f}" ]; then echo "❌ 不該出現：${f}"; FAIL=1; fi
+done
+if [ "${FAIL}" = "1" ]; then echo "打包中止。"; exit 1; fi
+echo "   OK（config.js 含 webhook 為刻意保留，僅私下傳給朋友）"
+
+# 用 Python 壓縮：非 ASCII 檔名會自動設 UTF-8 旗標，Windows 才不會變亂碼
+echo "== 壓縮（UTF-8 檔名）=="
+python3 - "${OUT}" "${NAME}" <<'PY'
+import os, sys, zipfile
+out, name = sys.argv[1], sys.argv[2]
+stage = os.path.join(out, name)
+zpath = os.path.join(out, name + ".zip")
+with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
+    for root, dirs, files in os.walk(stage):
+        dirs.sort(); files.sort()
+        for f in files:
+            full = os.path.join(root, f)
+            if os.path.islink(full) and not os.path.exists(full):
+                continue  # 跳過斷掉的 symlink
+            z.write(full, os.path.relpath(full, out))
+print(f"  size={os.path.getsize(zpath)/1048576:.1f}M")
+PY
+
+rm -rf "${STAGE}"
+echo ""
+echo "✅ 完成：${OUT}/${NAME}.zip"
+echo "   私下傳給朋友即可，請勿上傳到公開網路（內含 Discord webhook）。"

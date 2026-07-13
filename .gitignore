@@ -2,6 +2,7 @@
 secrets.json
 node.exe
 config.js
+dist/
 screenshots/
 logs/
 

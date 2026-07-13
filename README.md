@@ -68,11 +68,16 @@ sequenceDiagram
    ```bash
    npm install --omit=dev   # 或 npm install
    ```
+   Mac 上裝的 `node_modules` 可直接在 Windows 用（唯一原生檔 `fsevents` 是 macOS
+   專用、本專案沒用到，打包時會自動移除）。
 2. 下載 **Windows 可攜版 Node**（[nodejs.org](https://nodejs.org/en/download) 的 Windows Binary .zip），
    解壓後把裡面的 `node.exe` 放進專案根目錄。
 3. 設定 Discord 通知：`cp config.example.js config.js`，在 `config.js` 填入你的 webhook 網址（見下）。
    `config.js` 已被 `.gitignore` 忽略，不會上傳（公開 repo 才不會洩漏網址）。
-4. 把整個資料夾（含 `node_modules/`、`node.exe`，**排除** `secrets.json`）壓成 zip 發給朋友。
+4. 雙擊 **`打包.command`**（或終端機 `./打包.command`）→ 產出 `dist/貓貓谷每日推文.zip`。
+   腳本會自動帶入 `node_modules/`、`node.exe`、`config.js`，並**排除** `secrets.json`、
+   `.env`、`logs/`、`screenshots/` 等；中文檔名以 UTF-8 打包，Windows 解壓不會亂碼。
+5. 把產出的 zip **私下**傳給朋友（內含 webhook，勿上傳公開網路）。`dist/` 已被 `.gitignore` 忽略。
 
 ### 設定 Discord webhook
 
