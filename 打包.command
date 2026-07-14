@@ -42,14 +42,15 @@ if [ -f node.exe ]; then
   echo "== 複製 node.exe =="
   cp node.exe "${STAGE}"/
 else
-  echo "⚠️  找不到 node.exe（Windows 可攜版 Node）。zip 仍會產生，但朋友端無法執行。"
-  echo "    請到 https://nodejs.org 下載 Windows Binary (.zip)，解壓後把裡面的"
-  echo "    node.exe 放進本專案根目錄，再重跑一次打包。"
+  echo "❌ 找不到 node.exe（Windows 可攜版 Node）——缺了它朋友端完全無法執行，打包中止。"
+  echo "   請到 https://nodejs.org 下載 Windows Binary (.zip)，解壓後把裡面的"
+  echo "   node.exe 放進本專案根目錄，再重跑一次打包。"
+  exit 1
 fi
 
 echo "== 安全檢查：確認機密沒被打包 =="
 FAIL=0
-for f in secrets.json .env .env.example .git .claude logs screenshots config.example.js; do
+for f in secrets.json secrets.candidate.json .env .env.example .git .claude logs screenshots config.example.js; do
   if [ -e "${STAGE}/${f}" ]; then echo "❌ 不該出現：${f}"; FAIL=1; fi
 done
 if [ "${FAIL}" = "1" ]; then echo "打包中止。"; exit 1; fi

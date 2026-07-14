@@ -9,6 +9,11 @@ const { spawn, exec } = require('child_process');
 const PORT = 4747;
 const ROOT = __dirname;
 const SECRETS_FILE = path.join(ROOT, 'secrets.json');
+// 驗證中的候選帳密暫存檔；上次沒收乾淨的殘檔開機時先清掉
+const CANDIDATE_FILE = path.join(ROOT, 'secrets.candidate.json');
+try {
+  fs.unlinkSync(CANDIDATE_FILE);
+} catch (e) {}
 // 每次啟動產生一個 CSRF token：嵌在表單裡、POST 時驗證，
 // 擋掉「設定介面開著時，其他網頁偷偷 form-post 覆蓋帳密」的 CSRF 攻擊。
 const CSRF = crypto.randomBytes(16).toString('hex');
@@ -154,24 +159,33 @@ function renderDone(hour) {
 
 // 用剛存好的 secrets.json 實際登入兩個網站驗證帳密（唯讀，不發文）。
 // 開新的 node 程序跑，才會讀到最新寫入的 secrets.json。
-function verifyCredentials() {
+function verifyCredentials(secretsFile) {
   return new Promise((resolve) => {
     const js = path.join(ROOT, 'check-credentials.js');
-    const child = spawn(process.execPath, [js, '--json'], { cwd: ROOT });
+    const child = spawn(process.execPath, [js, '--json'], {
+      cwd: ROOT,
+      env: { ...process.env, SECRETS_FILE: secretsFile },
+    });
     let out = '';
     child.stdout.on('data', (d) => (out += d));
-    child.stderr.on('data', (d) => (out += d));
+    child.stderr.on('data', () => {});
     // 兩個網站登入正常約 30–60 秒；120 秒還沒完就當失敗，避免表單卡死
     const timer = setTimeout(() => child.kill(), 120000);
-    child.on('close', () => {
+    child.on('close', (code) => {
       clearTimeout(timer);
-      const m = out.match(/RESULT:(\{.*\})/);
+      // 只認 stdout 中「整行以 RESULT: 開頭」的最後一行。網站回應會被原樣
+      // log 出來，寬鬆比對會讓遠端文字有機會偽造驗證結果。
+      const lines = out.match(/^RESULT:(\{.*\})\s*$/gm);
       let result = null;
       try {
-        result = m ? JSON.parse(m[1]) : null;
+        result = lines
+          ? JSON.parse(lines[lines.length - 1].replace(/^RESULT:/, ''))
+          : null;
       } catch (e) {
         result = null;
       }
+      // 結果說通過但程序卻以非 0 結束 → 互相矛盾，一律當失敗
+      if (result && result.ok && code !== 0) result = null;
       resolve(result);
     });
     child.on('error', () => {
@@ -199,7 +213,7 @@ function registerTask(hour) {
   });
 }
 
-function writeSecrets(data) {
+function writeSecrets(data, file = SECRETS_FILE) {
   const obj = {
     GAME_ID: data.game_id,
     MEOW_USERNAME: data.meow_username,
@@ -209,7 +223,7 @@ function writeSecrets(data) {
     SCHEDULE_HOUR: parseHour(data.hour) ?? 9,
   };
   // mode 0o600：POSIX 上限制只有本人可讀（Windows 大多忽略，但無害）
-  fs.writeFileSync(SECRETS_FILE, JSON.stringify(obj, null, 2), {
+  fs.writeFileSync(file, JSON.stringify(obj, null, 2), {
     encoding: 'utf8',
     mode: 0o600,
   });
@@ -291,8 +305,10 @@ const server = http.createServer((req, res) => {
         return;
       }
 
+      // 先寫進暫存檔驗證，通過才轉正 —— 重新設定時打錯帳密，
+      // 不會把原本還在被排程使用的正確 secrets.json 蓋掉。
       try {
-        writeSecrets(data);
+        writeSecrets(data, CANDIDATE_FILE);
       } catch (e) {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(
@@ -303,8 +319,11 @@ const server = http.createServer((req, res) => {
 
       // 當場驗證帳密（實際登入兩個網站，唯讀不發文）；錯了直接請使用者改，
       // 不註冊排程 —— 免得排到一個注定天天失敗的工作。遊戲 ID 不驗證。
-      const v = await verifyCredentials();
+      const v = await verifyCredentials(CANDIDATE_FILE);
       if (!v || !v.ok) {
+        try {
+          fs.unlinkSync(CANDIDATE_FILE);
+        } catch (e) {}
         const msg = v
           ? [v.meow.ok ? null : v.meow.error, v.forum.ok ? null : v.forum.error]
               .filter(Boolean)
@@ -313,8 +332,19 @@ const server = http.createServer((req, res) => {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(
           renderForm(toFormShape(data), {
-            error: '帳密驗證失敗 — ' + msg + '（尚未設定排程）',
+            error: '帳密驗證失敗 — ' + msg + '（尚未設定排程，原有設定未變動）',
           }),
+        );
+        return;
+      }
+
+      try {
+        // rename 為原子操作，Windows/macOS 都會直接覆蓋既有檔案
+        fs.renameSync(CANDIDATE_FILE, SECRETS_FILE);
+      } catch (e) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(
+          renderForm(toFormShape(data), { error: '寫入設定失敗：' + e.message }),
         );
         return;
       }

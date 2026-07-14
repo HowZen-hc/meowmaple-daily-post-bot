@@ -4,9 +4,11 @@ const fs = require('fs');
 
 // 讀取設定精靈產生的 secrets.json（JSON 能安全容納任何特殊字元的密碼，
 // 不像 .env 對 " 和 \ 有跳脫限制）。存在時覆蓋到 process.env。
+// SECRETS_FILE 可指定別的檔案：setup.js 驗證「候選帳密」時用，
+// 驗證通過前不動原本可用的 secrets.json。
 (function loadSecrets() {
   try {
-    const p = path.join(__dirname, 'secrets.json');
+    const p = process.env.SECRETS_FILE || path.join(__dirname, 'secrets.json');
     if (fs.existsSync(p)) {
       const s = JSON.parse(fs.readFileSync(p, 'utf8'));
       for (const k of Object.keys(s)) {
@@ -129,14 +131,17 @@ async function loginTo168Forum(page) {
   const loginText = await loginResponse.text();
   console.log(`[168] 登入結果: status=${loginResponse.status()}`);
   // Discuz 登入成功有兩種回應：呼叫 succeedhandle_ls(...)，或（quickforward 時）
-  // 回 window.location.href='...' 跳轉指令 —— 兩種都算成功（Windows 實測踩到後者）
+  // 回 window.location.href='...' 跳轉指令 —— 兩種都算成功（Windows 實測踩到後者）。
+  // 失敗回應則呼叫 errorhandle_ls(...)，就算同時帶跳轉也要視為失敗。
   const loginOk =
-    loginText.includes('succeedhandle') || loginText.includes('location.href');
+    !loginText.includes('errorhandle') &&
+    (loginText.includes('succeedhandle') || loginText.includes('location.href'));
   if (!loginOk) {
     console.log('[168] 登入回應:', loginText.substring(0, 200));
     // Discuz 的回應會帶原因（例：登錄失敗，您還可以嘗試 4 次 → 錯 5 次會被暫時鎖定），
-    // 直接轉告使用者，比籠統的「可能錯誤」有用
-    const m = loginText.match(/<!\[CDATA\[([^<]*)/);
+    // 直接轉告使用者，比籠統的「可能錯誤」有用。原因在 errorhandle_ls('...') 的
+    // 參數裡；CDATA 後面接的是 <script>，不能從那裡撈
+    const m = loginText.match(/errorhandle_\w+\('([^']*)'/);
     const siteMsg = m && m[1].trim() ? `：${m[1].trim()}` : '（帳號或密碼可能錯誤）';
     throw new Error('168 論壇登入失敗' + siteMsg);
   }

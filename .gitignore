@@ -1,5 +1,6 @@
 .env
 secrets.json
+secrets.candidate.json
 node.exe
 config.js
 dist/
@@ -9,3 +10,4 @@ logs/
 .idea/
 node_modules/
 .claude/
+.DS_Store

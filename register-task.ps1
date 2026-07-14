@@ -8,6 +8,12 @@ try {
   $vbs     = Join-Path $root 'run-hidden.vbs'
   $taskName = '貓貓谷每日推文'
 
+  # 解除「從網路下載」安全標記（Mark of the Web）：zip 下載解壓後每個檔案都帶標記，
+  # 排程啟動 node.exe 時 Windows 會跳出「是否要執行？」警告視窗擋住背景執行。
+  # 在這裡一次解除，之後排程觸發就完全無聲無息。
+  Get-ChildItem -LiteralPath $root -Recurse -File -ErrorAction SilentlyContinue |
+    Unblock-File -ErrorAction SilentlyContinue
+
   # 透過 wscript + VBS 以「完全隱藏視窗」啟動 node：
   # S4U 註冊失敗退回 Interactive 時，排程觸發才不會在桌面閃出 CMD 視窗。
   # （node.exe 缺檔時退回 PATH 上的 node 的邏輯在 run-hidden.vbs 內。）
