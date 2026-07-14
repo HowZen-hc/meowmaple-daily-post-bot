@@ -285,23 +285,40 @@ async function checkMeowMaple(context) {
   console.log('[meow] 登入貓貓谷，檢查今日推文狀態...');
   const page = await context.newPage();
 
-  // 1. 登入
-  await page.goto(`${CONFIG.meow.baseUrl}/signin.php`, {
-    waitUntil: 'domcontentloaded',
-  });
-  await sleep(1000);
+  // 1. 登入。原本按下登入後固定等 3 秒就往下走 —— 網路慢/冷啟動時登入還沒完成
+  //   就被當成「帳密錯誤」（Windows 實測第一次失敗、第二次成功）。改成等到真的
+  //   跳轉離開登入頁（最多 15 秒），沒成功再自動重試一次。
+  for (let attempt = 1; ; attempt++) {
+    await page.goto(`${CONFIG.meow.baseUrl}/signin.php`, {
+      waitUntil: 'domcontentloaded',
+    });
+    await sleep(1000);
 
-  const usernameInput = page.locator('input[type="text"]').first();
-  const passwordInput = page.locator('input[type="password"]').first();
+    await page.locator('input[type="text"]').first().fill(CONFIG.meow.username);
+    await page
+      .locator('input[type="password"]')
+      .first()
+      .fill(CONFIG.meow.password);
 
-  await usernameInput.fill(CONFIG.meow.username);
-  await passwordInput.fill(CONFIG.meow.password);
+    await page
+      .locator('button:has-text("登入"), input[type="submit"]')
+      .first()
+      .click();
 
-  await page
-    .locator('button:has-text("登入"), input[type="submit"]')
-    .first()
-    .click();
-  await sleep(3000);
+    // 等待跳轉離開 signin（成功會導向站內頁）；逾時不丟錯，交給下面判定
+    await page
+      .waitForURL((u) => !/signin/.test(String(u)), { timeout: 15000 })
+      .catch(() => {});
+
+    const stillOnSignin =
+      /signin/.test(page.url()) ||
+      (await page.locator('input[type="password"]').count()) > 0;
+    if (!stillOnSignin) break;
+    if (attempt >= 2) {
+      throw new Error('貓貓谷登入失敗（可能帳號或密碼錯誤）');
+    }
+    console.log('[meow] 登入沒有完成（可能網路較慢），自動重試一次...');
+  }
 
   // 2. 前往推文頁面
   console.log('[meow] 前往推文頁面...');
