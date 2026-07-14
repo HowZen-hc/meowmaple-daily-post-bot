@@ -41,29 +41,37 @@ const asJson = process.argv.includes('--json');
       browser = await launchBrowser();
       const context = await browser.newContext();
 
-      // 1) 貓貓谷：登入 + 唯讀檢查今日狀態（絕不提交）
-      try {
-        const session = await checkMeowMaple(context);
-        if (session && session.page) await session.page.close();
-        result.meow.ok = true;
-        result.meow.status = session ? '今天尚未推文' : '今天已推過文';
-        console.log(`✅ 貓貓谷帳密正確（${result.meow.status}）`);
-      } catch (e) {
-        result.meow.error = e.message;
-        console.error(`❌ 貓貓谷：${e.message}`);
-      }
+      // 兩個檢查是不同網站、互不依賴 → 平行執行，等兩邊都完成才回報
+      // （log 的 [meow]/[168] 行會交錯出現，屬正常）
+      const meowCheck = (async () => {
+        // 貓貓谷：登入 + 唯讀檢查今日狀態（絕不提交）
+        try {
+          const session = await checkMeowMaple(context);
+          if (session && session.page) await session.page.close();
+          result.meow.ok = true;
+          result.meow.status = session ? '今天尚未推文' : '今天已推過文';
+          console.log(`✅ 貓貓谷帳密正確（${result.meow.status}）`);
+        } catch (e) {
+          result.meow.error = e.message;
+          console.error(`❌ 貓貓谷：${e.message}`);
+        }
+      })();
 
-      // 2) 168 論壇：只登入，不留言
-      try {
-        const page = await context.newPage();
-        await loginTo168Forum(page);
-        await page.close();
-        result.forum.ok = true;
-        console.log('✅ 論壇帳密正確');
-      } catch (e) {
-        result.forum.error = e.message;
-        console.error(`❌ 論壇：${e.message}`);
-      }
+      const forumCheck = (async () => {
+        // 168 論壇：只登入，不留言
+        try {
+          const page = await context.newPage();
+          await loginTo168Forum(page);
+          await page.close();
+          result.forum.ok = true;
+          console.log('✅ 論壇帳密正確');
+        } catch (e) {
+          result.forum.error = e.message;
+          console.error(`❌ 論壇：${e.message}`);
+        }
+      })();
+
+      await Promise.all([meowCheck, forumCheck]);
     } catch (e) {
       const msg = '瀏覽器啟動失敗：' + e.message;
       console.error(`❌ ${msg}`);
