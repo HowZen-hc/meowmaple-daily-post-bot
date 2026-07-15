@@ -9,11 +9,13 @@ const { spawn, exec } = require('child_process');
 const PORT = 4747;
 const ROOT = __dirname;
 const SECRETS_FILE = path.join(ROOT, 'secrets.json');
-// 驗證中的候選帳密暫存檔；上次沒收乾淨的殘檔開機時先清掉
+// 驗證中的候選帳密暫存檔（殘檔清理在 server.listen 成功之後 —— 太早清會
+// 誤刪「已經在跑的另一個 setup」正在驗證中的候選檔）
 const CANDIDATE_FILE = path.join(ROOT, 'secrets.candidate.json');
-try {
-  fs.unlinkSync(CANDIDATE_FILE);
-} catch (e) {}
+// /save 處理中旗標：序列化設定請求，見 POST 處理處的說明
+let saving = false;
+// 設定已完成、程式進入關閉倒數：拒絕所有新請求，免得驗證跑到一半被 exit 砍掉
+let closing = false;
 // 每次啟動產生一個 CSRF token：嵌在表單裡、POST 時驗證，
 // 擋掉「設定介面開著時，其他網頁偷偷 form-post 覆蓋帳密」的 CSRF 攻擊。
 const CSRF = crypto.randomBytes(16).toString('hex');
@@ -305,65 +307,95 @@ const server = http.createServer((req, res) => {
         return;
       }
 
-      // 先寫進暫存檔驗證，通過才轉正 —— 重新設定時打錯帳密，
-      // 不會把原本還在被排程使用的正確 secrets.json 蓋掉。
-      try {
-        writeSecrets(data, CANDIDATE_FILE);
-      } catch (e) {
+      // 已完成、正在關閉倒數 → 不再收新設定（跑一半會被 exit 砍掉）
+      if (closing) {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(
-          renderForm(toFormShape(data), { error: '寫入設定失敗：' + e.message }),
+          renderForm(toFormShape(data), {
+            error: '設定已完成，程式即將關閉；要修改請重新開啟「① 設定.bat」',
+          }),
         );
         return;
       }
+      // 同一時間只處理一筆設定 —— 兩筆同時跑會共用同一個候選檔，
+      // A 驗證成功時可能把 B 剛蓋上去的錯誤帳密轉正
+      if (saving) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(
+          renderForm(toFormShape(data), {
+            error: '上一筆設定還在驗證中，請等它完成後再送出',
+          }),
+        );
+        return;
+      }
+      saving = true;
+      try {
+        // 先寫進暫存檔驗證，通過才轉正 —— 重新設定時打錯帳密，
+        // 不會把原本還在被排程使用的正確 secrets.json 蓋掉。
+        try {
+          writeSecrets(data, CANDIDATE_FILE);
+        } catch (e) {
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end(
+            renderForm(toFormShape(data), { error: '寫入設定失敗：' + e.message }),
+          );
+          return;
+        }
 
-      // 當場驗證帳密（實際登入兩個網站，唯讀不發文）；錯了直接請使用者改，
-      // 不註冊排程 —— 免得排到一個注定天天失敗的工作。遊戲 ID 不驗證。
-      const v = await verifyCredentials(CANDIDATE_FILE);
-      if (!v || !v.ok) {
+        // 當場驗證帳密（實際登入兩個網站，唯讀不發文）；錯了直接請使用者改，
+        // 不註冊排程 —— 免得排到一個注定天天失敗的工作。遊戲 ID 不驗證。
+        const v = await verifyCredentials(CANDIDATE_FILE);
+        if (!v || !v.ok) {
+          const msg = v
+            ? [v.meow.ok ? null : v.meow.error, v.forum.ok ? null : v.forum.error]
+                .filter(Boolean)
+                .join('；')
+            : '驗證程序未完成（逾時或中斷），請確認網路後再試一次';
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end(
+            renderForm(toFormShape(data), {
+              error: '帳密驗證失敗 — ' + msg + '（尚未設定排程，原有設定未變動）',
+            }),
+          );
+          return;
+        }
+
+        try {
+          // rename 為原子操作，Windows/macOS 都會直接覆蓋既有檔案
+          fs.renameSync(CANDIDATE_FILE, SECRETS_FILE);
+        } catch (e) {
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end(
+            renderForm(toFormShape(data), { error: '寫入設定失敗：' + e.message }),
+          );
+          return;
+        }
+
+        const r = await registerTask(hour);
+        // 排程腳本的 WARN 行（例如解除下載標記失敗）印出來留個紀錄
+        if (/WARN:/.test(r.out)) console.log('[setup]', r.out);
+        if (r.code !== 0 || !/OK/.test(r.out)) {
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end(
+            renderForm(toFormShape(data), {
+              error: '帳密已存檔，但排程註冊失敗：' + (r.err || r.out || '未知錯誤'),
+            }),
+          );
+          return;
+        }
+
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(renderDone(hour));
+        closing = true;
+        console.log('[setup] 設定完成，5 秒後關閉。');
+        setTimeout(() => process.exit(0), 5000);
+      } finally {
+        saving = false;
+        // 候選檔用完即丟（成功時已被 rename 走，unlink 失敗無妨）
         try {
           fs.unlinkSync(CANDIDATE_FILE);
         } catch (e) {}
-        const msg = v
-          ? [v.meow.ok ? null : v.meow.error, v.forum.ok ? null : v.forum.error]
-              .filter(Boolean)
-              .join('；')
-          : '驗證程序未完成（逾時或中斷），請確認網路後再試一次';
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end(
-          renderForm(toFormShape(data), {
-            error: '帳密驗證失敗 — ' + msg + '（尚未設定排程，原有設定未變動）',
-          }),
-        );
-        return;
       }
-
-      try {
-        // rename 為原子操作，Windows/macOS 都會直接覆蓋既有檔案
-        fs.renameSync(CANDIDATE_FILE, SECRETS_FILE);
-      } catch (e) {
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end(
-          renderForm(toFormShape(data), { error: '寫入設定失敗：' + e.message }),
-        );
-        return;
-      }
-
-      const r = await registerTask(hour);
-      if (r.code !== 0 || !/OK/.test(r.out)) {
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end(
-          renderForm(toFormShape(data), {
-            error: '帳密已存檔，但排程註冊失敗：' + (r.err || r.out || '未知錯誤'),
-          }),
-        );
-        return;
-      }
-
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(renderDone(hour));
-      console.log('[setup] 設定完成，5 秒後關閉。');
-      setTimeout(() => process.exit(0), 5000);
     });
     return;
   }
@@ -383,6 +415,10 @@ server.on('error', (e) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
+  // 確定拿到連接埠（只有一個 setup 在跑）才清上次的候選殘檔
+  try {
+    fs.unlinkSync(CANDIDATE_FILE);
+  } catch (e) {}
   const url = `http://localhost:${PORT}`;
   console.log(`[setup] 設定介面已開啟：${url}`);
   console.log('[setup] 若瀏覽器沒自動打開，請手動複製上面網址到瀏覽器。');

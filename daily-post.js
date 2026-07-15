@@ -133,19 +133,35 @@ async function loginTo168Forum(page) {
   // Discuz 登入成功有兩種回應：呼叫 succeedhandle_ls(...)，或（quickforward 時）
   // 回 window.location.href='...' 跳轉指令 —— 兩種都算成功（Windows 實測踩到後者）。
   // 失敗回應則呼叫 errorhandle_ls(...)，就算同時帶跳轉也要視為失敗。
+  // 用「確切的呼叫形狀」比對，維護頁/防火牆頁湊巧含相關字樣才不會被誤判。
+  const failed = /errorhandle_\w+\s*\(/.test(loginText);
   const loginOk =
-    !loginText.includes('errorhandle') &&
-    (loginText.includes('succeedhandle') || loginText.includes('location.href'));
+    loginResponse.ok() &&
+    !failed &&
+    (/succeedhandle_\w+\s*\(/.test(loginText) ||
+      /location\.href\s*=/.test(loginText));
   if (!loginOk) {
     console.log('[168] 登入回應:', loginText.substring(0, 200));
     // Discuz 的回應會帶原因（例：登錄失敗，您還可以嘗試 4 次 → 錯 5 次會被暫時鎖定），
     // 直接轉告使用者，比籠統的「可能錯誤」有用。原因在 errorhandle_ls('...') 的
     // 參數裡；CDATA 後面接的是 <script>，不能從那裡撈
-    const m = loginText.match(/errorhandle_\w+\('([^']*)'/);
+    const m =
+      loginText.match(/errorhandle_\w+\s*\(\s*'((?:\\'|[^'])*)'/) ||
+      loginText.match(/errorhandle_\w+\s*\(\s*"((?:\\"|[^"])*)"/);
     const siteMsg = m && m[1].trim() ? `：${m[1].trim()}` : '（帳號或密碼可能錯誤）';
     throw new Error('168 論壇登入失敗' + siteMsg);
   }
-  console.log('[168] 登入成功');
+  // 回應形狀對還不夠 —— 真的載一頁確認 cookie 是登入狀態，異常跳轉頁
+  // 才不會被當成登入成功、之後每天默默用未登入身分發文失敗
+  await page.goto(`${CONFIG.forum.baseUrl}/forum.php`, {
+    waitUntil: 'domcontentloaded',
+    timeout: 30000,
+  });
+  const authedHtml = await page.content();
+  if (!authedHtml.includes('action=logout')) {
+    throw new Error('168 論壇登入失敗（登入回應正常但 session 未生效，請檢查帳號密碼）');
+  }
+  console.log('[168] 登入成功（session 已確認）');
 }
 
 // ====== Step 2: 登入 168 論壇並回覆 ======

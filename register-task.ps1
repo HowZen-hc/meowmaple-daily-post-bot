@@ -13,6 +13,15 @@ try {
   # 在這裡一次解除，之後排程觸發就完全無聲無息。
   Get-ChildItem -LiteralPath $root -Recurse -File -ErrorAction SilentlyContinue |
     Unblock-File -ErrorAction SilentlyContinue
+  # 關鍵檔案逐一確認：這幾個沒解除成功，排程觸發時就會跳出警告視窗；
+  # 失敗不中止註冊，但輸出 WARN 讓 setup.js 留下紀錄
+  foreach ($name in @('node.exe', 'run-hidden.vbs', 'daily-post.js')) {
+    $f = Join-Path $root $name
+    if (Test-Path -LiteralPath $f) {
+      try { Unblock-File -LiteralPath $f -ErrorAction Stop }
+      catch { Write-Output "WARN: unblock failed for ${name}: $($_.Exception.Message)" }
+    }
+  }
 
   # 透過 wscript + VBS 以「完全隱藏視窗」啟動 node：
   # S4U 註冊失敗退回 Interactive 時，排程觸發才不會在桌面閃出 CMD 視窗。
