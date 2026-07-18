@@ -69,6 +69,86 @@ async function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// ====== 換頁保險絲(需求單 2026-07-18-safe-goto-retry)======
+// 168 論壇前面有一層防 CC 守門頁:無 cookie 的第一次請求只回 ~611B 空白頁,
+// 內含 setTimeout("reload()", 1001) 一秒後自動重新整理,第二次才給真頁面。
+// 守門頁的自動 reload 與腳本下一個 goto 撞車時,導航會被作廢(net::ERR_ABORTED)。
+const GOTO_RETRIES = 3; // 首次失敗後最多再重試 3 次(總共最多嘗試 4 次)
+const GOTO_RETRY_DELAY_MS = 5000;
+const GOTO_TIMEOUT_MS = 30000;
+const GATE_HTML_MAX_LEN = 2000; // 守門頁實測 611B,真頁面 >100KB,2000 是安全分界
+const GATE_POLL_ATTEMPTS = 6; // 守門頁約 1 秒後自動 reload,輪詢最多等 6×1.5=9 秒
+const GATE_POLL_INTERVAL_MS = 1500;
+const GATE_LOADSTATE_TIMEOUT_MS = 10000; // 放行後等真頁面 DCL 的上限
+
+// 判斷目前頁面是否為守門頁:內容極短且帶自動 reload 腳本。
+// 特徵同時涵蓋 document.location.reload 與 setTimeout("reload()") 兩種寫法,
+// 守門頁改版時才不會漏判。reload 進行中 evaluate 會丟「execution context
+// destroyed」→ 視為尚未放行,交給輪詢再確認
+async function isGatePage(page) {
+  try {
+    return await page.evaluate((maxLen) => {
+      const html = document.documentElement
+        ? document.documentElement.outerHTML
+        : '';
+      return (
+        html.length < maxLen &&
+        (/location\.reload/.test(html) || /setTimeout\([^)]*reload/i.test(html))
+      );
+    }, GATE_HTML_MAX_LEN);
+  } catch (e) {
+    // 只有「reload 進行中」類的錯誤才視為尚未放行;其他錯誤(頁面關閉、
+    // 崩潰等)直接往外丟,讓 safeGoto 立刻重試,不要空等 9 秒還誤報守門逾時
+    if (/destroyed|navigat/i.test(String(e && e.message))) return true;
+    throw e;
+  }
+}
+
+// goto 失敗(ERR_ABORTED 等)自動重試;成功但載到守門頁則等它自動刷新成真頁面。
+// label 會出現在 log 與最終錯誤訊息裡,讓失敗通知仍能辨識是哪一步
+async function safeGoto(page, url, label) {
+  let lastErr = null;
+  for (let attempt = 0; attempt <= GOTO_RETRIES; attempt++) {
+    try {
+      await page.goto(url, {
+        waitUntil: 'domcontentloaded',
+        timeout: GOTO_TIMEOUT_MS,
+      });
+      if (!(await isGatePage(page))) return;
+      console.log(`[safeGoto] ${label}: 遇到防 CC 守門頁，等待自動放行...`);
+      let released = false;
+      for (let i = 0; i < GATE_POLL_ATTEMPTS; i++) {
+        await sleep(GATE_POLL_INTERVAL_MS);
+        if (!(await isGatePage(page))) {
+          released = true;
+          break;
+        }
+      }
+      if (!released) throw new Error(`防 CC 守門頁逾時未放行: ${url}`);
+      // 確保 reload 後的真頁面至少到 domcontentloaded,後續抓 DOM 才不會抓到
+      // 半張頁;逾時就拋錯讓外層重試,不能默默放行
+      await page.waitForLoadState('domcontentloaded', {
+        timeout: GATE_LOADSTATE_TIMEOUT_MS,
+      });
+      console.log(`[safeGoto] ${label}: 守門頁已放行`);
+      return;
+    } catch (e) {
+      lastErr = e;
+      if (attempt < GOTO_RETRIES) {
+        console.log(
+          `[safeGoto] ${label}: 換頁失敗（${String((e && e.message) || e).split('\n')[0]}），${GOTO_RETRY_DELAY_MS / 1000} 秒後重試 (${attempt + 1}/${GOTO_RETRIES})...`,
+        );
+        await sleep(GOTO_RETRY_DELAY_MS);
+      }
+    }
+  }
+  // 保留原始錯誤(cause)供 stack 追蹤;訊息帶 label + 網址,失敗通知可直接辨識
+  throw new Error(
+    `${label} 換頁失敗（已重試 ${GOTO_RETRIES} 次，網址: ${url}）：${String((lastErr && lastErr.message) || lastErr)}`,
+    { cause: lastErr },
+  );
+}
+
 // 依序嘗試使用系統已安裝的瀏覽器：Chrome → Edge → 內建 Chromium（開發用）
 // 這樣使用者不必額外下載 170MB 的 Chromium
 async function launchBrowser() {
@@ -108,10 +188,7 @@ async function launchBrowser() {
 async function loginTo168Forum(page) {
   // 1. 前往論壇首頁觸發 cookie
   console.log('[168] 前往論壇首頁...');
-  await page.goto(CONFIG.forum.baseUrl, {
-    waitUntil: 'domcontentloaded',
-    timeout: 30000,
-  });
+  await safeGoto(page, CONFIG.forum.baseUrl, '[168] 首頁');
   console.log('[168] 首頁已載入');
   await sleep(1000);
 
@@ -153,10 +230,7 @@ async function loginTo168Forum(page) {
   }
   // 回應形狀對還不夠 —— 真的載一頁確認 cookie 是登入狀態，異常跳轉頁
   // 才不會被當成登入成功、之後每天默默用未登入身分發文失敗
-  await page.goto(`${CONFIG.forum.baseUrl}/forum.php`, {
-    waitUntil: 'domcontentloaded',
-    timeout: 30000,
-  });
+  await safeGoto(page, `${CONFIG.forum.baseUrl}/forum.php`, '[168] 登入驗證頁');
   const authedHtml = await page.content();
   if (!authedHtml.includes('action=logout')) {
     throw new Error('168 論壇登入失敗（登入回應正常但 session 未生效，請檢查帳號密碼）');
@@ -173,10 +247,7 @@ async function postTo168Forum(context) {
 
   // 3. 前往文章頁面
   console.log('[168] 前往文章頁面...');
-  await page.goto(CONFIG.forum.threadUrl, {
-    waitUntil: 'domcontentloaded',
-    timeout: 30000,
-  });
+  await safeGoto(page, CONFIG.forum.threadUrl, '[168] 文章頁');
   console.log('[168] 文章頁面已載入');
   await sleep(2000);
 
@@ -242,10 +313,7 @@ async function postTo168Forum(context) {
       ? response.url
       : `${CONFIG.forum.baseUrl}/forum.php?mod=viewthread&tid=${CONFIG.forum.tid}&pid=${pid}`;
     console.log(`[168] 用 pid=${pid} 跳到自己的留言: ${postUrl}`);
-    await viewPage.goto(postUrl, {
-      waitUntil: 'domcontentloaded',
-      timeout: 30000,
-    });
+    await safeGoto(viewPage, postUrl, '[168] 截圖頁');
     myPost = viewPage.locator(`#post_${pid}`);
     try {
       await myPost.waitFor({ state: 'visible', timeout: 15000 });
@@ -281,9 +349,10 @@ async function postTo168Forum(context) {
   } else {
     // 後備：抓不到 pid 時，退回「最後一頁 + 內容過濾 + 最後一則」（大家內容相同，可能不準）
     console.log('[168] ⚠️ 未抓到 pid，改用後備方式（最後一頁最後一則，可能不準）');
-    await viewPage.goto(
+    await safeGoto(
+      viewPage,
       `${CONFIG.forum.baseUrl}/forum.php?mod=viewthread&tid=${CONFIG.forum.tid}&page=99999`,
-      { waitUntil: 'domcontentloaded', timeout: 30000 },
+      '[168] 後備截圖頁',
     );
     myPost = viewPage
       .locator('div[id^="post_"]')
@@ -544,6 +613,7 @@ if (require.main === module) {
 module.exports = {
   CONFIG,
   launchBrowser,
+  safeGoto,
   loginTo168Forum,
   postTo168Forum,
   checkMeowMaple,
