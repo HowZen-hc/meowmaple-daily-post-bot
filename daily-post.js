@@ -105,10 +105,12 @@ async function isGatePage(page) {
 }
 
 // goto 失敗(ERR_ABORTED 等)自動重試;成功但載到守門頁則等它自動刷新成真頁面。
-// label 會出現在 log 與最終錯誤訊息裡,讓失敗通知仍能辨識是哪一步
-async function safeGoto(page, url, label) {
+// label 會出現在 log 與最終錯誤訊息裡,讓失敗通知仍能辨識是哪一步。
+// maxRetries 可調低:呼叫端自己有重試迴圈時(如 locateOwnPost 的多候選網址),
+// 兩層重試相乘會把最壞耗時放大到撞上排程的 15 分鐘上限,外層有重試就把內層調小
+async function safeGoto(page, url, label, maxRetries = GOTO_RETRIES) {
   let lastErr = null;
-  for (let attempt = 0; attempt <= GOTO_RETRIES; attempt++) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       await page.goto(url, {
         waitUntil: 'domcontentloaded',
@@ -134,9 +136,9 @@ async function safeGoto(page, url, label) {
       return;
     } catch (e) {
       lastErr = e;
-      if (attempt < GOTO_RETRIES) {
+      if (attempt < maxRetries) {
         console.log(
-          `[safeGoto] ${label}: 換頁失敗（${String((e && e.message) || e).split('\n')[0]}），${GOTO_RETRY_DELAY_MS / 1000} 秒後重試 (${attempt + 1}/${GOTO_RETRIES})...`,
+          `[safeGoto] ${label}: 換頁失敗（${String((e && e.message) || e).split('\n')[0]}），${GOTO_RETRY_DELAY_MS / 1000} 秒後重試 (${attempt + 1}/${maxRetries})...`,
         );
         await sleep(GOTO_RETRY_DELAY_MS);
       }
@@ -144,7 +146,7 @@ async function safeGoto(page, url, label) {
   }
   // 保留原始錯誤(cause)供 stack 追蹤;訊息帶 label + 網址,失敗通知可直接辨識
   throw new Error(
-    `${label} 換頁失敗（已重試 ${GOTO_RETRIES} 次，網址: ${url}）：${String((lastErr && lastErr.message) || lastErr)}`,
+    `${label} 換頁失敗（已重試 ${maxRetries} 次，網址: ${url}）：${String((lastErr && lastErr.message) || lastErr)}`,
     { cause: lastErr },
   );
 }
@@ -238,6 +240,48 @@ async function loginTo168Forum(page) {
   console.log('[168] 登入成功（session 已確認）');
 }
 
+// 依序嘗試候選網址,直到某一頁上真的出現 #post_{pid} 為止;每次落空都印出
+// 實際落地網址與該頁留言 pid(診斷用),最後一個候選仍落空才拋錯
+const POST_LOCATE_TIMEOUT_MS = 15000;
+const POST_LOCATE_RETRY_DELAY_MS = 5000;
+async function locateOwnPost(page, pid, candidateUrls) {
+  if (!candidateUrls || !candidateUrls.length) {
+    throw new Error('locateOwnPost: 沒有候選網址');
+  }
+  const locator = page.locator(`#post_${pid}`);
+  for (let i = 0; i < candidateUrls.length; i++) {
+    try {
+      // safeGoto 也要包進來:某個候選網址連導航都失敗時,應該換下一個候選,
+      // 而不是直接放棄。maxRetries=0:這裡的多候選迴圈本身就是重試機制,
+      // 內層不再各自重試,避免最壞耗時撞上排程 15 分鐘上限
+      await safeGoto(page, candidateUrls[i], '[168] 截圖頁', 0);
+      await locator.waitFor({
+        state: 'visible',
+        timeout: POST_LOCATE_TIMEOUT_MS,
+      });
+      return locator;
+    } catch (e) {
+      const landed = page.url();
+      const pidsOnPage = await page
+        .evaluate(() =>
+          [...document.querySelectorAll('div[id^="post_"]')]
+            .map((d) => d.id)
+            .filter((id) => /^post_\d+$/.test(id)),
+        )
+        .catch(() => []);
+      console.log(
+        `[168] ⚠️ 找不到 #post_${pid}（第 ${i + 1}/${candidateUrls.length} 次），實際落地: ${landed}`,
+      );
+      console.log(`[168] ⚠️ 本頁留言: ${pidsOnPage.join(', ') || '(無)'}`);
+      if (i === candidateUrls.length - 1) throw e;
+      console.log(
+        `[168] ${POST_LOCATE_RETRY_DELAY_MS / 1000} 秒後換下一個網址重試...`,
+      );
+      await sleep(POST_LOCATE_RETRY_DELAY_MS);
+    }
+  }
+}
+
 // ====== Step 2: 登入 168 論壇並回覆 ======
 async function postTo168Forum(context) {
   console.log('[168] 開始登入論壇...');
@@ -307,28 +351,18 @@ async function postTo168Forum(context) {
 
   let myPost;
   if (pid) {
-    // 論壇回應的 finalUrl 已經帶了 pid + 正確頁碼，直接用它最準；
-    // 萬一沒帶，就自己組一個帶 pid 的 viewthread 網址（Discuz 會自動翻到該頁）
-    const postUrl = /[?&]pid=\d+/.test(response.url || '')
-      ? response.url
-      : `${CONFIG.forum.baseUrl}/forum.php?mod=viewthread&tid=${CONFIG.forum.tid}&pid=${pid}`;
-    console.log(`[168] 用 pid=${pid} 跳到自己的留言: ${postUrl}`);
-    await safeGoto(viewPage, postUrl, '[168] 截圖頁');
-    myPost = viewPage.locator(`#post_${pid}`);
-    try {
-      await myPost.waitFor({ state: 'visible', timeout: 15000 });
-    } catch (e) {
-      // 診斷用：印出實際落地的網址與該頁留言 pid，方便判斷跳到哪去了
-      const landed = viewPage.url();
-      const pidsOnPage = await viewPage.evaluate(() =>
-        [...document.querySelectorAll('div[id^="post_"]')]
-          .map((d) => d.id)
-          .filter((id) => /^post_\d+$/.test(id)),
-      );
-      console.log(`[168] ⚠️ 找不到 #post_${pid}，實際落地: ${landed}`);
-      console.log(`[168] ⚠️ 本頁留言: ${pidsOnPage.join(', ') || '(無)'}`);
-      throw e;
-    }
+    // 回覆回應的 finalUrl 帶的 page 是「回覆當下」算的頁碼,凌晨大量回覆湧入時
+    // 會過期(7/20 實測:finalUrl 給 page=23321,實際貼文已在 23322,導致整頁
+    // 都是別人較舊的留言、找不到自己而失敗)。findpost 是論壇在「載入當下」
+    // 重新計算 pid 所在頁,才可靠 —— 優先用它,finalUrl 只當備援,最後隔 5 秒
+    // 再給 findpost 一次機會,吸收論壇資料庫短暫的延遲。
+    const findpostUrl = `${CONFIG.forum.baseUrl}/forum.php?mod=redirect&goto=findpost&ptid=${CONFIG.forum.tid}&pid=${pid}`;
+    const finalUrl = /[?&]pid=\d+/.test(response.url || '') ? response.url : null;
+    const candidates = finalUrl
+      ? [findpostUrl, finalUrl, findpostUrl]
+      : [findpostUrl, findpostUrl];
+    console.log(`[168] 用 pid=${pid} 跳到自己的留言: ${findpostUrl}`);
+    myPost = await locateOwnPost(viewPage, pid, candidates);
 
     // 驗證截到的確實是自己的留言（記錄作者 / uid / 內容）
     const info = await myPost.evaluate((el) => {
@@ -614,6 +648,7 @@ module.exports = {
   CONFIG,
   launchBrowser,
   safeGoto,
+  locateOwnPost,
   loginTo168Forum,
   postTo168Forum,
   checkMeowMaple,
