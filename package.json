@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node daily-post.js",
     "watch": "cross-env HEADLESS=false node daily-post.js",
-    "debug": "cross-env HEADLESS=false DRY_RUN=true node daily-post.js"
+    "debug": "cross-env HEADLESS=false DRY_RUN=true node daily-post.js",
+    "test": "node test/safe-goto.test.js && node test/locate-own-post.test.js"
   },
   "dependencies": {
     "cross-env": "^10.1.0",
