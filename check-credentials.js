@@ -90,9 +90,9 @@ const asJson = process.argv.includes('--json');
   } else if (!configured) {
     // 還沒設定就不發 Discord —— 「有人還沒跑 ①」對維護者不是有用資訊，別當噪音
   } else {
-    // 人工執行：發一則 Discord 測試訊息（用 post，不受 notifyOnSuccess 開關影響）
+    // 人工執行：發一則 Discord 測試訊息（用 post，不受 notifyOnSuccess 開關影響；
+    // 訊息格式仍走 buildMessage，才會跟其他通知一樣帶 ID 與版本號）
     console.log('\n→ 發送測試訊息到 Discord...');
-    const id = process.env.GAME_ID || '(未設定ID)';
     const summary = result.ok
       ? `帳密檢查通過（貓貓谷：${result.meow.status}）`
       : '帳密檢查失敗：' +
@@ -102,7 +102,9 @@ const asJson = process.argv.includes('--json');
         ]
           .filter(Boolean)
           .join('；');
-    const sent = await notify.post(`🧪${result.ok ? '✅' : '❌'} [${id}] ${summary}`);
+    const sent = await notify.post(
+      notify.buildMessage(`🧪${result.ok ? '✅' : '❌'}`, summary),
+    );
     if (sent) {
       console.log('✅ Discord 測試訊息已送出，請到頻道確認有收到。');
     } else {

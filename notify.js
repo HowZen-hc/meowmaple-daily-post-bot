@@ -23,6 +23,21 @@ if (!fs.existsSync(CONFIG_PATH)) {
 
 const STATE_FILE = path.join(__dirname, 'logs', '.notify-state.json');
 
+// 版本號跟著每則通知走：Discord 上直接看得出各機器跑的是哪一版。
+// 2026-07-21 實案：三台朋友機器跑舊版重現已修好的 bug，通知長得跟新版
+// 失敗一模一樣，得逐台人工確認版本才定案 —— 帶上版本號就不用再猜
+let VERSION = '?';
+try {
+  VERSION = require('./package.json').version || '?';
+} catch (e) {
+  /* 讀不到版本就顯示 v?，不影響通知本身 */
+}
+
+function buildMessage(icon, msg) {
+  const id = process.env.GAME_ID || '(未設定ID)';
+  return `${icon} [${id} v${VERSION}] ${msg}`;
+}
+
 // 把訊息裡可能出現的帳號 / 密碼替換成 ***，避免外送到 Discord
 function redact(text) {
   let t = String(text == null ? '' : text);
@@ -129,18 +144,16 @@ function post(content) {
 
 async function success(msg) {
   if (config.notifyOnSuccess === false) return;
-  const id = process.env.GAME_ID || '(未設定ID)';
-  await post(`✅ [${id}] ${msg}`);
+  await post(buildMessage('✅', msg));
 }
 
 async function failure(msg) {
-  const id = process.env.GAME_ID || '(未設定ID)';
-  await post(`❌ [${id}] ${msg}`);
+  await post(buildMessage('❌', msg));
 }
 
 async function warn(msg) {
-  const id = process.env.GAME_ID || '(未設定ID)';
-  await post(`⚠️ [${id}] ${msg}`);
+  await post(buildMessage('⚠️', msg));
 }
 
-module.exports = { success, failure, warn, post, redact };
+// _config 僅供測試覆寫 webhook / 開關,正式程式碼一律讀 config.js
+module.exports = { success, failure, warn, post, redact, buildMessage, _config: config };
