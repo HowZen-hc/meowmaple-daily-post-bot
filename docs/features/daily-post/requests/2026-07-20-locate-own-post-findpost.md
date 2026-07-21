@@ -2,7 +2,7 @@
 
 > **Doc class**: Request ticket (date-prefixed non-lifecycle — per `@rules/docs-numbering.md`). Per-task work breakdown unit for progress tracking.
 > **Created**: 2026-07-20
-> **Status**: In Progress
+> **Status**: Done
 > **Priority**: P1
 
 ## Background
@@ -45,7 +45,7 @@
 - [x] 最壞耗時受控:locate 路徑內層 maxRetries=0,不與候選迴圈相乘
 - [x] 本機回歸測試 3 情境(findpost 一次到位/過期頁後重試/全數落空拋錯)全過
 - [x] 真實網站唯讀驗證:findpost 對現存 pid 正確落地並找到 `#post_{pid}`
-- [ ] 使用者端實際排程/「② 立即測試」走通一次(會真的發文,保留人工執行)
+- [x] 使用者端實際排程/「② 立即測試」走通一次(2026-07-21 使用者E以新版排程實跑成功;7/20 失敗者即同一人,現場驗證通過)
 - [x] Pass /codex-review-fast(第一輪 1 P1 → 修復;副審 2 P2 + 1 Nit → 修復;終審 ✅ Ready 0 findings)
 
 ## Progress
@@ -55,7 +55,7 @@
 | Analysis   | Done   | 2026-07-20 根因驗證:findpost 現算 page=23322 vs finalUrl 過期 page=23321 |
 | Development | Done  | `locateOwnPost` + `safeGoto` maxRetries;review 迴圈修 1 P1 + 2 P2 + 1 Nit |
 | Testing    | Done   | 兩套本機回歸(6 情境)全過;真實網站唯讀 findpost 定位成功 |
-| Acceptance | In Progress | 待使用者端實跑(需重新打包發行) |
+| Acceptance | Done | 2026-07-21 使用者E新版實跑成功;其餘未更新機器見 [2026-07-21-notify-version-tag.md](./2026-07-21-notify-version-tag.md) |
 
 ## References
 
