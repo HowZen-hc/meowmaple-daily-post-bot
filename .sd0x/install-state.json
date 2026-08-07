@@ -25,6 +25,8 @@
     "post-compact-auto-loop.sh": { "hash": "b15cbd26d7afa4e738674c92c80b6b034767b6d7" }
   },
   "scripts": {
+    "commit-msg-guard.sh": { "hash": "1561b7f62060048b79e0aee920d8f47f3fadfaca" },
+    "pre-push-gate.sh": { "hash": "f14ec04d1de919cb2bcd65a641c4d4116e3d232b" },
     "precommit-runner.js": { "hash": "bee01aeca3a1fed101e41ecab990d36eb0aa8b29" },
     "verify-runner.js": { "hash": "d545376fe82338882f8e595d9a382a02fa027b43" },
     "lib/utils.js": { "hash": "cdcc9e0c53fe2cac021aece9e6d7c0baf25b7e8b" }
