@@ -53,6 +53,6 @@
 
 ## References
 
-- 發行票:[2026-08-07-qqq-stale-install-v120-release.md](./2026-08-07-qqq-stale-install-v120-release.md)
+- 發行票:[2026-08-07-stale-install-v120-release.md](./2026-08-07-stale-install-v120-release.md)
 - `register-task.ps1:33-36` 觸發器與 15 分鐘執行上限
 - Microsoft 文件:[New-ScheduledTaskTrigger `-RandomDelay`](https://learn.microsoft.com/powershell/module/scheduledtasks/new-scheduledtasktrigger)(每次觸發重抽延遲)

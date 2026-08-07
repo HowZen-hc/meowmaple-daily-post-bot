@@ -9,7 +9,7 @@
 
 現行 zip 內自帶一層「貓貓谷每日推文/」資料夾(`打包.command` 壓縮時以 `dist/` 為相對基準),而 Windows「解壓縮全部」預設又會再建一層以 zip 檔名命名的資料夾,解壓結果變成 `貓貓谷每日推文\貓貓谷每日推文\…` 雙層巢狀。外層是空殼,程式與 bat 都在內層。
 
-這個結構是「以為更新了、其實排程還在跑舊檔案」事故的溫床 —— 2026-08-07 使用者A 舊版事故(見 [2026-08-07-qqq-stale-install-v120-release.md](./2026-08-07-qqq-stale-install-v120-release.md))的最可能成因即為此;維護者本人也踩過同樣的雙層困惑。
+這個結構是「以為更新了、其實排程還在跑舊檔案」事故的溫床 —— 2026-08-07 使用者A 舊版事故(見 [2026-08-07-stale-install-v120-release.md](./2026-08-07-stale-install-v120-release.md))的最可能成因即為此;維護者本人也踩過同樣的雙層困惑。
 
 維護者已決策:改平放,不需顧慮「不用解壓縮全部、直接拖檔案」的散落情境,說明文件講清楚即可。
 
@@ -51,5 +51,5 @@
 
 ## References
 
-- 事故票:[2026-08-07-qqq-stale-install-v120-release.md](./2026-08-07-qqq-stale-install-v120-release.md)
+- 事故票:[2026-08-07-stale-install-v120-release.md](./2026-08-07-stale-install-v120-release.md)
 - 打包相容性既往坑:bat 純 ASCII / ps1 BOM / zip UTF-8 旗標(見 `打包.command` 內註解)
