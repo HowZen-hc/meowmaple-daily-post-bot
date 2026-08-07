@@ -1,0 +1,7 @@
+.DS_Store
+settings.local.json
+cache/
+.tmp*
+*.tmp
+*.zip
+.claude_review_state.json

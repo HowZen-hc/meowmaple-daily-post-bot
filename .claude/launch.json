@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "Daily Post - Production",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["start"],
+      "description": "Run the automation script in headless mode (automated posting)"
+    },
+    {
+      "name": "Daily Post - Watch (Browser Visible)",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "watch"],
+      "description": "Run with browser window visible for manual inspection"
+    },
+    {
+      "name": "Daily Post - Debug (Dry Run)",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "debug"],
+      "description": "Run in debug mode with browser visible, no actual posting (dry run)"
+    }
+  ]
+}

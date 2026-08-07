@@ -9,5 +9,6 @@ logs/
 
 .idea/
 node_modules/
-.claude/
+!.claude/
+!.sd0x/
 .DS_Store

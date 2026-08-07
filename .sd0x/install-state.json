@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "installed_at": "2026-08-07",
+  "plugin_version": "4.1.0",
+  "rules": {
+    "auto-loop.md": { "hash": "a69061a1d048150d149038c86c9c76e61d90e226" },
+    "codex-invocation.md": { "hash": "8bec602b712f6d5f3178607cb363e412833c1a54" },
+    "discretion.md": { "hash": "269ba9bdacc8d90ebf92de92ae4d93d870307269" },
+    "fix-all-issues.md": { "hash": "c42f34109b927a4294e79630a986457da91df014" },
+    "framework.md": { "hash": "88190401bef7fe4fddb2405cb52db19014a6c8a7" },
+    "testing.md": { "hash": "7159dfa1b3da9b09db53fbd6831130868da1b932" },
+    "security.md": { "hash": "7f527a07c7e478ebef0e919ae1c320b926a3b990" },
+    "git-workflow.md": { "hash": "14e1113a0c3eece526a7651963d6ec386ca8617d" },
+    "logging.md": { "hash": "730ef9d70812f965cd99a50b15272b2badb4f9ef" },
+    "docs-writing.md": { "hash": "7b626ba383d9a83ec04b652f1d22836918b48ddf" },
+    "docs-numbering.md": { "hash": "6fe2ff65759567dfd0e1db3dedb0c17045b727ef" },
+    "self-improvement.md": { "hash": "cfa8ec6774bc9313f684162196e23a646756d0a2" },
+    "context-management.md": { "hash": "fc8114710451673d6d1c8c9acc385b2386e7b3e7" }
+  },
+  "hook_scripts": {
+    "pre-edit-guard.sh": { "hash": "f7c3130a8082e1ecab2a747ee834ab75f8687666" },
+    "post-edit-format.sh": { "hash": "da40c85e6fba518decbd2a2c392fe69aaedb96b6" },
+    "post-tool-review-state.sh": { "hash": "f72ca64fbd1f1723e20abadabb431e29ab03975c" },
+    "stop-guard.sh": { "hash": "85490692c53d0216f19f86e1519f3f550acc46d1" },
+    "post-compact-auto-loop.sh": { "hash": "b15cbd26d7afa4e738674c92c80b6b034767b6d7" }
+  },
+  "scripts": {
+    "precommit-runner.js": { "hash": "bee01aeca3a1fed101e41ecab990d36eb0aa8b29" },
+    "verify-runner.js": { "hash": "d545376fe82338882f8e595d9a382a02fa027b43" },
+    "lib/utils.js": { "hash": "cdcc9e0c53fe2cac021aece9e6d7c0baf25b7e8b" }
+  }
+}

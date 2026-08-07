@@ -1,0 +1,119 @@
+# daily-post
+
+**How binding is a line in this file?** Three tiers: **Anchor** (never deviate), **Default** (the normal call; deviate by stating a `[DEVIATION]` line that cites a fact signal, then *keep working*), **Guidance** (advisory). This file's own baseline is **Default** and lines above that baseline are marked inline -- @rules/discretion.md classifies the plugin-managed `rules/*.md`, not this file, but its **Anchor Register is the authority everywhere**: a line here that hits the Register is Anchor no matter how it is worded or where it is restated.
+
+Judgment inside the Default range is the expected behaviour, not a tolerated exception: decide from the change in front of you and continue. Uncertainty alone is not a reason to stop and ask -- the human exits are the enumerated ones in @rules/auto-loop.md, and that file is the closed list, not this sentence.
+
+## Required Checks (Stop Hook enforced)
+
+This table constrains the **end state**, not your choreography. How you batch edits, how deep you review, and when you run each gate are yours to choose; what is fixed is that every gate a change class requires has passed *after the last edit in that class*.
+
+| Change Type | Must Run | Can Skip |
+|-------------|----------|----------|
+| code files | `/codex-review-fast` -> `/precommit` | - |
+| `.md` docs | `/codex-review-doc` | `/codex-review-fast` |
+
+Comment-only edits get no free pass: comments can carry compiler/lint/build directives, so edits to code files are conservatively classified as code even when only comments changed.
+
+> **What the Stop Hook actually enforces**: that *a* precommit gate ran and passed — not *which* variant. `/precommit-fast` skips the build/typecheck step yet satisfies the gate by default. This repo has no lint/build script, so `/precommit` resolves to the test stage only — `/precommit` prints the resolved stages; read them rather than assuming.
+
+Before PR: `/pr-review` (this repo usually pushes straight to `main`; PR flow is optional)
+
+## Workflow
+
+Reference shapes, not scripts — deviate when the change calls for it:
+
+```
+Feature: develop -> write tests -> /verify -> /codex-review-fast + /codex-test-review -> /precommit
+Bug fix: /issue-analyze -> /bug-fix -> investigate -> fix -> regression test -> /verify -> /codex-review-fast -> /precommit
+```
+
+This project iterates fast and pushes directly to `main` — no CI, no PR gate required. Review/precommit gates above still apply before commit.
+
+### Auto-Loop
+
+| After editing... | Review | Then on pass |
+|------------------|--------|--------------|
+| code files | `/codex-review-fast` | `/precommit` |
+| `.md` docs | `/codex-review-doc` | (done) |
+
+The terminal completion invariant, tiers, sub-threshold handling, and sentinels live in @rules/auto-loop.md (highest priority). One reviewer -- Codex -- by default; `--dual` is `/codex-review-branch` opt-in only.
+
+**What is yours to decide**: the effective tier (escalate above the configured baseline when the change warrants it -- never below), when to batch and when to review, how deep to review, and when 80 is a passing grade rather than another round. **What is not**: the four Anchor corollaries -- Declaring != Executing, Summary != Completion, Fixing != Verifying, and an edit re-opening its own plane's gate. Naming a gate is not running it, and no context or session pressure outranks an open one. Sub-threshold findings are **logged and passed**, not weighed: @rules/auto-loop.md § Sub-Threshold Findings allows exactly two on-the-spot fixes (a one-line fix in a file already open, and a finding whose severity was mis-assigned to something that is really a security or data-integrity defect) -- anything else is a `[DEVIATION]`, not a judgment call.
+
+## Test Requirements
+
+| Change Type | Required Tests | File Mapping |
+|-------------|---------------|--------------|
+| New script/module | `test/` required | `xxx.js` -> `test/xxx.test.js` |
+| Modify existing logic | Existing pass + new logic | `daily-post.js` / `notify.js` / `setup.js` -> `test/*.test.js` |
+| Bug fix | Regression test | - |
+| Distribution packaging change | `npm run test:dist` | `打包.command` -> `test/dist-manifest.test.js` |
+
+Tests are plain Node scripts (no Jest); `npm test` runs them sequentially. Coverage: happy path + error handling + edge cases (null, empty, extremes)
+
+## Skill Discovery
+
+There is no command table here by design: each skill's frontmatter `description` (`skills/<name>/SKILL.md`) is the dispatcher's discovery interface, and the plugin's `docs/skill-catalog.yml` is the canonical registry. Typical flows: feature work -> `/feature-dev`, bug fixing -> `/bug-fix`, commits -> `/smart-commit`.
+
+## Development Rules
+
+Tier is marked per rule; the unmarked ones are Default and you may deviate with a stated signal.
+
+1. *(Guidance)* **Reference existing code** -- find similar files first, keep style consistent
+2. **Test command** -- `npm test` (dist packaging: `npm run test:dist`)
+3. **Anchor** -- **Author attribution** -- use developer's GitHub username, never AI names (exception: `/smart-commit --ai-co-author`). Forbidden patterns in commit messages **and PR title/body** (canonical source: `scripts/commit-msg-guard.sh`): Co-Authored-By AI, Generated-by tags, emoji robot tags. Commits: install `commit-msg-guard.sh` via `/install-scripts`. PRs: `/create-pr` Step 4b enforces sanitization automatically.
+4. **Anchor** -- **No auto-commit** -- Claude must not run `git add`, `git commit`, `git push` (exception: `/push-ci` may execute `git push` after user approval; `/smart-commit --execute` may execute `git add` + `git commit` after user approval)
+
+Rules 3 and 4 are Anchor Register #4 (@rules/discretion.md); their exception lists are part of the anchor, so adding or removing one is itself an Anchor-level change.
+
+## Tech Stack
+
+Node.js (CommonJS, no framework) . Playwright 瀏覽器自動化 . dotenv . 無資料庫
+
+## Key Entrypoints
+
+| File | Purpose |
+|------|---------|
+| `config.js` | 站台/帳號設定(範本:`config.example.js`,搭配 `.env`) |
+| `daily-post.js` | 主流程進入點(`npm start`) |
+| `notify.js` | Discord 通知 |
+| `setup.js` | Windows 使用者初始設定精靈 |
+| `打包.command` | 發行 zip 打包(macOS) |
+
+## Footguns
+
+| Problem | Solution |
+|---------|----------|
+| `.bat` 檔含非 ASCII 字元在 Windows cp950 下亂碼 | `.bat` 內容保持純 ASCII |
+| `.ps1` 無 BOM 時 PowerShell 誤判編碼 | `register-task.ps1` 需保留 UTF-8 BOM |
+| zip 內中文檔名在 Windows 解壓亂碼 | 打包時需帶 UTF-8 檔名旗標 |
+| Discuz 發文成功有兩種回應格式 | 成功判定需同時接受兩種(見 `daily-post.js`) |
+
+### Command Template Sandbox Rules
+
+| Problem | Solution |
+|---------|----------|
+| `!` context check: `ls`/`find` on home-dir paths blocked | Use `bash -c 'test -f "$HOME/..." && echo ok \|\| echo missing' 2>/dev/null \|\| echo "unknown (sandbox)"` |
+| `!` context check: `allowed-tools` must match | If `allowed-tools: Bash(bash:*)`, wrap all `!` checks in `bash -c '...'` |
+| `${CLAUDE_PLUGIN_ROOT}` unavailable in command `.md` | Cannot narrow `allowed-tools` to specific script paths; use `Bash(bash:*)` until [#9354](https://github.com/anthropics/claude-code/issues/9354) resolved |
+| Background process monitoring | Use Monitor tool for streaming stdout (e.g., `gh run watch`); `Bash(run_in_background)` for one-shot completion notification |
+| `sleep N` (N >= 2) as first Bash command | Blocked by harness; retry via re-execution or use Monitor for process waiting |
+
+## Rules
+
+- @rules/discretion.md -- **Read this first**: Anchor / Default / Guidance, the Anchor Register, and how to deviate
+- @rules/auto-loop.md -- Auto review loop (highest priority)
+- @rules/auto-loop-project.md -- Project-specific auto-loop overrides (user-owned)
+- @rules/codex-invocation.md -- Codex must independently research (critical)
+- @rules/fix-all-issues.md -- Zero tolerance for blocking findings; sub-threshold ones are logged, not fixed
+- @rules/testing.md -- Test pyramid, conventions, evidence model, adequacy gate
+- @rules/testing-project.md -- Project-specific testing overrides (user-owned)
+- @rules/framework.md
+- @rules/security.md
+- @rules/docs-writing.md
+- @rules/docs-numbering.md
+- @rules/git-workflow.md
+- @rules/logging.md
+- @rules/self-improvement.md -- Corrected → record → prevent recurrence
+- @rules/context-management.md -- Data-driven context monitoring (measure before deciding)
