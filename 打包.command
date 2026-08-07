@@ -70,7 +70,10 @@ with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
             full = os.path.join(root, f)
             if os.path.islink(full) and not os.path.exists(full):
                 continue  # 跳過斷掉的 symlink
-            z.write(full, os.path.relpath(full, out))
+            # 平放:zip 根目錄直接是檔案,不再包一層資料夾。Windows「解壓縮全部」
+            # 本來就會用 zip 檔名建一層資料夾,zip 內再帶一層會變雙層巢狀,
+            # 使用者容易更新到外層空殼(需求單 2026-08-07-zip-flat-structure)
+            z.write(full, os.path.relpath(full, stage))
 print(f"  size={os.path.getsize(zpath)/1048576:.1f}M")
 PY
 
