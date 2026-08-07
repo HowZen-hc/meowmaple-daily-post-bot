@@ -1,4 +1,4 @@
-﻿# 註冊 Windows 工作排程：每天固定時間跑 daily-post.js，跑完自己結束。
+﻿# 註冊 Windows 工作排程：每天在設定時間後隨機延遲 0–59 分執行 daily-post.js，跑完自己結束。
 # 由 setup.js 呼叫，也可手動：powershell -ExecutionPolicy Bypass -File register-task.ps1 -Hour 9
 param([ValidateRange(0, 23)][int]$Hour = 9)
 
@@ -28,7 +28,9 @@ try {
   # （node.exe 缺檔時退回 PATH 上的 node 的邏輯在 run-hidden.vbs 內。）
   $time = '{0:D2}:00' -f $Hour
   $action  = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument "`"$vbs`"" -WorkingDirectory $root
-  $trigger = New-ScheduledTaskTrigger -Daily -At $time
+  # RandomDelay:每天觸發時由排程器重抽 0–59 分延遲,錯開多台機器同時打論壇。
+  # 不能在程式內 sleep:排程有 15 分鐘執行上限,RandomDelay 發生在啟動前不受限
+  $trigger = New-ScheduledTaskTrigger -Daily -At $time -RandomDelay (New-TimeSpan -Minutes 59)
   $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable `
                 -DontStopIfGoingOnBatteries -AllowStartIfOnBatteries `
                 -ExecutionTimeLimit (New-TimeSpan -Minutes 15)
