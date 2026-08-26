@@ -1,13 +1,13 @@
 {
   "name": "daily-post",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "每日推文自動化 - 168論壇 + 貓貓谷",
   "main": "daily-post.js",
   "scripts": {
     "start": "node daily-post.js",
     "watch": "cross-env HEADLESS=false node daily-post.js",
     "debug": "cross-env HEADLESS=false DRY_RUN=true node daily-post.js",
-    "test": "node test/safe-goto.test.js && node test/locate-own-post.test.js && node test/notify-version.test.js && node test/schedule-random-delay.test.js",
+    "test": "node test/safe-goto.test.js && node test/locate-own-post.test.js && node test/notify-version.test.js && node test/schedule-random-delay.test.js && node test/meow-login-selector.test.js",
     "test:dist": "node test/dist-manifest.test.js"
   },
   "dependencies": {

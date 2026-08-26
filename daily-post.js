@@ -80,6 +80,9 @@ const GATE_HTML_MAX_LEN = 2000; // 守門頁實測 611B,真頁面 >100KB,2000 �
 const GATE_POLL_ATTEMPTS = 6; // 守門頁約 1 秒後自動 reload,輪詢最多等 6×1.5=9 秒
 const GATE_POLL_INTERVAL_MS = 1500;
 const GATE_LOADSTATE_TIMEOUT_MS = 10000; // 放行後等真頁面 DCL 的上限
+// 貓貓谷登入表單。全站 header 另有一組隱藏的註冊 modal,欄位排在登入表單之前,
+// 所以填帳密一律限縮在這個表單內,不能用 input[type=text].first()
+const MEOW_SIGNIN_FORM = 'form[action*="signin"]';
 
 // 判斷目前頁面是否為守門頁:內容極短且帶自動 reload 腳本。
 // 特徵同時涵蓋 document.location.reload 與 setTimeout("reload()") 兩種寫法,
@@ -105,6 +108,7 @@ async function isGatePage(page) {
 }
 
 // goto 失敗(ERR_ABORTED 等)自動重試;成功但載到守門頁則等它自動刷新成真頁面。
+// 回傳最終導航的 Response,讓呼叫端能驗 HTTP 狀態;守門頁放行後回傳 null。
 // label 會出現在 log 與最終錯誤訊息裡,讓失敗通知仍能辨識是哪一步。
 // maxRetries 可調低:呼叫端自己有重試迴圈時(如 locateOwnPost 的多候選網址),
 // 兩層重試相乘會把最壞耗時放大到撞上排程的 15 分鐘上限,外層有重試就把內層調小
@@ -112,11 +116,11 @@ async function safeGoto(page, url, label, maxRetries = GOTO_RETRIES) {
   let lastErr = null;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      await page.goto(url, {
+      const resp = await page.goto(url, {
         waitUntil: 'domcontentloaded',
         timeout: GOTO_TIMEOUT_MS,
       });
-      if (!(await isGatePage(page))) return;
+      if (!(await isGatePage(page))) return resp;
       console.log(`[safeGoto] ${label}: 遇到防 CC 守門頁，等待自動放行...`);
       let released = false;
       for (let i = 0; i < GATE_POLL_ATTEMPTS; i++) {
@@ -133,7 +137,10 @@ async function safeGoto(page, url, label, maxRetries = GOTO_RETRIES) {
         timeout: GATE_LOADSTATE_TIMEOUT_MS,
       });
       console.log(`[safeGoto] ${label}: 守門頁已放行`);
-      return;
+      // 守門頁自行 reload 後,原 response 已不對應眼前這張頁面,回傳它會讓呼叫端
+      // 拿過期狀態碼做判斷。取不到可信的 response 就回 null,由呼叫端維持
+      // 「取不到就不擋」的既有寬鬆語意
+      return null;
     } catch (e) {
       lastErr = e;
       if (attempt < maxRetries) {
@@ -413,30 +420,39 @@ async function checkMeowMaple(context) {
   //   就被當成「帳密錯誤」（Windows 實測第一次失敗、第二次成功）。改成等到真的
   //   跳轉離開登入頁（最多 15 秒），沒成功再自動重試一次。
   for (let attempt = 1; ; attempt++) {
-    await page.goto(`${CONFIG.meow.baseUrl}/signin.php`, {
-      waitUntil: 'domcontentloaded',
-    });
+    await safeGoto(page, `${CONFIG.meow.baseUrl}/signin.php`, '貓貓谷登入頁');
     await sleep(1000);
 
-    await page.locator('input[type="text"]').first().fill(CONFIG.meow.username);
-    await page
-      .locator('input[type="password"]')
+    // 2026-08-26 改版:全站 header 加了隱藏的註冊 modal,其 #modal-username 在原始
+    // HTML 裡排在真正的 #username 之前,原本的 input[type=text].first() 會選到隱藏
+    // 欄位而卡住。改為鎖定登入表單本身;不用 placeholder 文案當選擇器(改版易變)。
+    // 背景: docs/features/daily-post/requests/2026-08-26-meow-login-selector-modal.md
+    const signinForm = page.locator(MEOW_SIGNIN_FORM);
+    if ((await signinForm.count()) === 0) {
+      throw new Error('貓貓谷登入頁找不到登入表單（網站可能已改版，請回報）');
+    }
+    await signinForm
+      .locator('input[name="username"]')
+      .first()
+      .fill(CONFIG.meow.username);
+    await signinForm
+      .locator('input[name="password"]')
       .first()
       .fill(CONFIG.meow.password);
 
-    await page
-      .locator('button:has-text("登入"), input[type="submit"]')
-      .first()
-      .click();
+    // 表單內只有「登入官網」是 submit(Discord 快速登入是 type=button)
+    await signinForm.locator('button[type="submit"]').first().click();
 
     // 等待跳轉離開 signin（成功會導向站內頁）；逾時不丟錯，交給下面判定
     await page
       .waitForURL((u) => !/signin/.test(String(u)), { timeout: 15000 })
       .catch(() => {});
 
+    // 只數「可見」的密碼欄:註冊 modal 的 #modal-password 每頁都在但永遠隱藏,
+    // 拿它當證據會讓登入成功也被判成失敗
     const stillOnSignin =
       /signin/.test(page.url()) ||
-      (await page.locator('input[type="password"]').count()) > 0;
+      (await page.locator('input[type="password"]:visible').count()) > 0;
     if (!stillOnSignin) break;
     if (attempt >= 2) {
       throw new Error('貓貓谷登入失敗（可能帳號或密碼錯誤）');
@@ -446,9 +462,11 @@ async function checkMeowMaple(context) {
 
   // 2. 前往推文頁面
   console.log('[meow] 前往推文頁面...');
-  const reviewResp = await page.goto(`${CONFIG.meow.baseUrl}/post_review.php`, {
-    waitUntil: 'domcontentloaded',
-  });
+  const reviewResp = await safeGoto(
+    page,
+    `${CONFIG.meow.baseUrl}/post_review.php`,
+    '貓貓谷推文頁',
+  );
   // HTTP 錯誤頁也可能沒有 .status-available，會被誤判成「已推文」，先擋掉
   if (reviewResp && !reviewResp.ok()) {
     throw new Error(`貓貓谷推文頁載入異常 (HTTP ${reviewResp.status()})`);
@@ -457,10 +475,11 @@ async function checkMeowMaple(context) {
 
   // 2b. 確認真的登入成功，否則下面「找不到 .status-available」會被誤判成
   // 「今日已推文」而發出假成功通知。兩種登入失敗徵兆都擋：
-  //   (1) 被導回 signin 網址；(2) 頁面上仍出現密碼欄（被退回登入表單，網址沒變）
+  //   (1) 被導回 signin 網址；(2) 頁面上仍出現「可見的」密碼欄（被退回登入表單，
+  //   網址沒變）—— 隱藏的註冊 modal 密碼欄不算,它每頁都在
   const bouncedToLogin =
     /signin/.test(page.url()) ||
-    (await page.locator('input[type="password"]').count()) > 0;
+    (await page.locator('input[type="password"]:visible').count()) > 0;
   if (bouncedToLogin) {
     throw new Error('貓貓谷登入失敗（可能帳號或密碼錯誤）');
   }
