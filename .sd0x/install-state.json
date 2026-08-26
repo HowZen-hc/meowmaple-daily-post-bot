@@ -1,34 +1,92 @@
 {
   "schema_version": 1,
-  "installed_at": "2026-08-07",
-  "plugin_version": "4.1.0",
+  "installed_at": "2026-08-19",
+  "plugin_version": "4.3.0",
   "rules": {
-    "auto-loop.md": { "hash": "a69061a1d048150d149038c86c9c76e61d90e226" },
-    "codex-invocation.md": { "hash": "8bec602b712f6d5f3178607cb363e412833c1a54" },
-    "discretion.md": { "hash": "269ba9bdacc8d90ebf92de92ae4d93d870307269" },
-    "fix-all-issues.md": { "hash": "c42f34109b927a4294e79630a986457da91df014" },
-    "framework.md": { "hash": "88190401bef7fe4fddb2405cb52db19014a6c8a7" },
-    "testing.md": { "hash": "7159dfa1b3da9b09db53fbd6831130868da1b932" },
-    "security.md": { "hash": "7f527a07c7e478ebef0e919ae1c320b926a3b990" },
-    "git-workflow.md": { "hash": "14e1113a0c3eece526a7651963d6ec386ca8617d" },
-    "logging.md": { "hash": "730ef9d70812f965cd99a50b15272b2badb4f9ef" },
-    "docs-writing.md": { "hash": "7b626ba383d9a83ec04b652f1d22836918b48ddf" },
-    "docs-numbering.md": { "hash": "6fe2ff65759567dfd0e1db3dedb0c17045b727ef" },
-    "self-improvement.md": { "hash": "cfa8ec6774bc9313f684162196e23a646756d0a2" },
-    "context-management.md": { "hash": "fc8114710451673d6d1c8c9acc385b2386e7b3e7" }
+    "auto-loop.md": {
+      "hash": "c7047628268fa57e0c116b3768302753eeb84928"
+    },
+    "codex-invocation.md": {
+      "hash": "8bec602b712f6d5f3178607cb363e412833c1a54"
+    },
+    "discretion.md": {
+      "hash": "0133d3eacb11b5dcfbc64caf868e37adabaff6a9"
+    },
+    "fix-all-issues.md": {
+      "hash": "c4cb75a5a13071370ba087075297c7c59d78699f"
+    },
+    "scope-discipline.md": {
+      "hash": "aff90861bd6155551f3aed2778c7ba0476ada1d9"
+    },
+    "framework.md": {
+      "hash": "88190401bef7fe4fddb2405cb52db19014a6c8a7"
+    },
+    "testing.md": {
+      "hash": "7da4c221b0f7c2f8ea486f7cd8a91868651f629f"
+    },
+    "security.md": {
+      "hash": "7f527a07c7e478ebef0e919ae1c320b926a3b990"
+    },
+    "git-workflow.md": {
+      "hash": "14e1113a0c3eece526a7651963d6ec386ca8617d"
+    },
+    "logging.md": {
+      "hash": "730ef9d70812f965cd99a50b15272b2badb4f9ef"
+    },
+    "docs-writing.md": {
+      "hash": "90a5292684b1c7c771d9e7e6d675f4b60ff38a5a"
+    },
+    "docs-numbering.md": {
+      "hash": "50951bd246665b7ba014e079e0bde5edc9d73249"
+    },
+    "self-improvement.md": {
+      "hash": "cfa8ec6774bc9313f684162196e23a646756d0a2"
+    },
+    "context-management.md": {
+      "hash": "fc8114710451673d6d1c8c9acc385b2386e7b3e7"
+    }
   },
   "hook_scripts": {
-    "pre-edit-guard.sh": { "hash": "f7c3130a8082e1ecab2a747ee834ab75f8687666" },
-    "post-edit-format.sh": { "hash": "da40c85e6fba518decbd2a2c392fe69aaedb96b6" },
-    "post-tool-review-state.sh": { "hash": "f72ca64fbd1f1723e20abadabb431e29ab03975c" },
-    "stop-guard.sh": { "hash": "85490692c53d0216f19f86e1519f3f550acc46d1" },
-    "post-compact-auto-loop.sh": { "hash": "b15cbd26d7afa4e738674c92c80b6b034767b6d7" }
+    "pre-edit-guard.sh": {
+      "hash": "9ab2060c555e60c3a6369578a1aa0cea733007ba"
+    },
+    "post-edit-format.sh": {
+      "hash": "86ffb8d92f8880fe5528758a3264f4f25dcbe745"
+    },
+    "post-skill-auto-loop.sh": {
+      "hash": "9a816bff17c7b1093bc2081a6d079fe34dab4616"
+    },
+    "stop-guard.sh": {
+      "hash": "a737fabcf83a265f72574572c32acc0429a51a44"
+    },
+    "user-prompt-review-guard.sh": {
+      "hash": "e01e7c5682f39eda7d90333820d22489468d8c49"
+    },
+    "post-compact-auto-loop.sh": {
+      "hash": "1c292b86fb831810aecad221147510a48d7ce2aa"
+    }
   },
   "scripts": {
-    "commit-msg-guard.sh": { "hash": "1561b7f62060048b79e0aee920d8f47f3fadfaca" },
-    "pre-push-gate.sh": { "hash": "f14ec04d1de919cb2bcd65a641c4d4116e3d232b" },
-    "precommit-runner.js": { "hash": "bee01aeca3a1fed101e41ecab990d36eb0aa8b29" },
-    "verify-runner.js": { "hash": "d545376fe82338882f8e595d9a382a02fa027b43" },
-    "lib/utils.js": { "hash": "cdcc9e0c53fe2cac021aece9e6d7c0baf25b7e8b" }
+    "commit-msg-guard.sh": {
+      "hash": "af765493f95ad19abe7db004db2e4b42efb7996c"
+    },
+    "pre-push-gate.sh": {
+      "hash": "f14ec04d1de919cb2bcd65a641c4d4116e3d232b"
+    },
+    "precommit-runner.js": {
+      "hash": "5eb4c6f938d6eb5bf2b1bb94ed3b8e622bff3720"
+    },
+    "verify-runner.js": {
+      "hash": "d545376fe82338882f8e595d9a382a02fa027b43"
+    },
+    "review-state.js": {
+      "hash": "111e3a239964e1adf7a88922bba2f8e7043b4e76"
+    },
+    "lib/utils.js": {
+      "hash": "cdcc9e0c53fe2cac021aece9e6d7c0baf25b7e8b"
+    },
+    "lib/tree-digest.js": {
+      "hash": "19da230a363996694b97d32dfd4a46c1c3cecf31"
+    }
   }
 }
