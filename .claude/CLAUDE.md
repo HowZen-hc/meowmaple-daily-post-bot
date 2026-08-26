@@ -107,6 +107,7 @@ Node.js (CommonJS, no framework) . Playwright 瀏覽器自動化 . dotenv . 無�
 - @rules/auto-loop-project.md -- Project-specific auto-loop overrides (user-owned)
 - @rules/codex-invocation.md -- Codex must independently research (critical)
 - @rules/fix-all-issues.md -- Zero tolerance for blocking findings; sub-threshold ones are logged, not fixed
+- @rules/scope-discipline.md -- Scope axis orthogonal to severity; out-of-scope deferral
 - @rules/testing.md -- Test pyramid, conventions, evidence model, adequacy gate
 - @rules/testing-project.md -- Project-specific testing overrides (user-owned)
 - @rules/framework.md
